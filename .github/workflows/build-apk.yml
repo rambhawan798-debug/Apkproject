@@ -36,11 +36,15 @@ jobs:
       - name: Fix Android cmdline-tools path
         run: |
           SDK_DIR="$HOME/.buildozer/android/platform/android-sdk"
-          mkdir -p "$SDK_DIR/cmdline-tools"
+          mkdir -p "$SDK_DIR/cmdline-tools" "$SDK_DIR/tools"
           if [ -L "$SDK_DIR/tools" ] || [ -d "$SDK_DIR/tools" ]; then
             if [ ! -d "$SDK_DIR/cmdline-tools/9.0" ]; then
               mv "$SDK_DIR/tools" "$SDK_DIR/cmdline-tools/9.0" || true
             fi
+          fi
+          mkdir -p "$SDK_DIR/tools/bin"
+          if [ -f "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager" ]; then
+            cp -r "$SDK_DIR/cmdline-tools/latest/." "$SDK_DIR/tools/" || true
           fi
 
       - name: Build APK with Buildozer
