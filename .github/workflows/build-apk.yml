@@ -1,17 +1,12 @@
-name: Build APK
+name: Test Buildozer Only
 
 on:
   workflow_dispatch:
-  push:
-    branches: [ main ]
 
 jobs:
-  build:
-    runs-on: ubuntu-latest
-    env:
-      ANDROID_HOME: /home/runner/.buildozer/android/platform/android-sdk
-      ANDROID_SDK_ROOT: /home/runner/.buildozer/android/platform/android-sdk
-      BUILDOZER_ANDROID_SDK_ROOT: /home/runner/.buildozer/android/platform/android-sdk
+  check-buildozer:
+    runs-on: ubuntu-24.04
+
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -19,86 +14,14 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
-          python-version: '3.10'
+          python-version: "3.10"
 
-      - name: Install dependencies
+      - name: Install Buildozer only
         run: |
-          sudo apt-get update
-          sudo apt-get install -y git zip unzip openjdk-17-jdk autoconf automake libtool libtool-bin libltdl-dev pkg-config zlib1g-dev libncurses5-dev libncursesw5-dev cmake libffi-dev libssl-dev m4
-          pip install --upgrade pip wheel setuptools
-          pip install --upgrade buildozer "cython<3.0"
+          python -m pip install --upgrade pip wheel setuptools cython==0.29.36 buildozer virtualenv
+          buildozer --version
 
-      - name: Setup Android SDK and sdkmanager wrapper
+      - name: Check buildozer.spec location
         run: |
-          SDK_DIR="/home/runner/.buildozer/android/platform/android-sdk"
-          rm -rf "$SDK_DIR"
-          mkdir -p "$SDK_DIR/cmdline-tools"
-          curl -fsSL https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -o cmdline-tools.zip
-          unzip -q cmdline-tools.zip -d "$SDK_DIR/cmdline-tools"
-          mv "$SDK_DIR/cmdline-tools/cmdline-tools" "$SDK_DIR/cmdline-tools/latest"
-
-          yes | "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK_DIR" --licenses > /dev/null || true
-          "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK_DIR" "platform-tools" "platforms;android-33" "build-tools;33.0.2"
-
-          mkdir -p "$SDK_DIR/tools/bin"
-          printf '#!/usr/bin/env bash\nexec "%s/cmdline-tools/latest/bin/sdkmanager" --sdk_root="%s" "$@"\n' "$SDK_DIR" "$SDK_DIR" > "$SDK_DIR/tools/bin/sdkmanager"
-          chmod +x "$SDK_DIR/tools/bin/sdkmanager"
-
-      - name: Configure buildozer.spec
-        run: |
-          SPEC_FILE="buildozer.spec"
-          if [ ! -f "$SPEC_FILE" ] && [ -f "Apkproject/buildozer.spec" ]; then
-            SPEC_FILE="Apkproject/buildozer.spec"
-          fi
-          if [ ! -f "$SPEC_FILE" ]; then
-            buildozer init
-            SPEC_FILE="buildozer.spec"
-          fi
-          python3 - << EOF
-          p = "${SPEC_FILE}"
-          txt = open(p, encoding="utf-8").read().splitlines()
-          out = []
-          skip_keys = (
-              "android.sdk_path",
-              "android.accept_sdk_license",
-              "android.api",
-              "android.minapi",
-              "android.build_tools_version",
-              "android.archs",
-              "p4a.branch",
-              "log_level",
-          )
-          for line in txt:
-              s = line.strip()
-              if any(s.startswith(k) or s.startswith("#" + k) or s.startswith("# " + k) for k in skip_keys):
-                  continue
-              out.append(line)
-          out += [
-              "android.sdk_path = /home/runner/.buildozer/android/platform/android-sdk",
-              "android.accept_sdk_license = True",
-              "android.api = 33",
-              "android.minapi = 21",
-              "android.build_tools_version = 33.0.2",
-              "android.archs = arm64-v8a",
-              "p4a.branch = develop",
-              "log_level = 2",
-          ]
-          open(p, "w", encoding="utf-8").write("\n".join(out) + "\n")
-          EOF
-
-      - name: Build APK with Buildozer
-        run: |
-          WORKDIR="."
-          if [ ! -f "buildozer.spec" ] && [ -f "Apkproject/buildozer.spec" ]; then
-            WORKDIR="Apkproject"
-          fi
-          cd "$WORKDIR"
-          rm -rf .buildozer/android/platform/build-*
-          buildozer android debug
-
-      - name: Upload APK Artifact
-        if: success()
-        uses: actions/upload-artifact@v4
-        with:
-          name: debug-apk
-          path: "**/bin/*.apk"
+          pwd
+          find . -maxdepth 3 -name "buildozer.spec"
