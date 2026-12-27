@@ -39,15 +39,33 @@ jobs:
           python -m pip install --upgrade pip setuptools wheel
           pip install "cython==0.29.36" "python-for-android" "buildozer"
 
+      - name: Prepare Android SDK packages and accept licenses
+        env:
+          JAVA_HOME: /usr/lib/jvm/java-17-openjdk-amd64
+        run: |
+          export PATH="$HOME/.local/bin:$PATH"
+          mkdir -p ~/.buildozer/android/platform/android-sdk
+          buildozer android debug --sdk-only || true
+          SDK_DIR="$HOME/.buildozer/android/platform/android-sdk"
+          CMDLINE_BIN=$(find "$SDK_DIR" -name "sdkmanager" -type f 2>/dev/null | head -n 1 || true)
+          if [ -n "$CMDLINE_BIN" ]; then
+            yes | "$CMDLINE_BIN" --sdk_root="$SDK_DIR" --licenses || true
+            "$CMDLINE_BIN" --sdk_root="$SDK_DIR" \
+              "platform-tools" \
+              "platforms;android-33" \
+              "build-tools;33.0.2" || true
+          fi
+
       - name: Build APK with Buildozer
         env:
           JAVA_HOME: /usr/lib/jvm/java-17-openjdk-amd64
         run: |
           export PATH="$HOME/.local/bin:$PATH"
-          yes | buildozer android debug
+          buildozer -v android debug
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: app-debug-apk
           path: bin/*.apk
+          if-no-files-found: error
