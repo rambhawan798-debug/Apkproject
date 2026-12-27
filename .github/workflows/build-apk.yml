@@ -1,10 +1,10 @@
-name: Check Cause 1 - SDK
+name: Problem 1 - SDK Check & Fix
 
 on:
   workflow_dispatch:
 
 jobs:
-  check-sdk:
+  problem-1-sdk:
     runs-on: ubuntu-latest
     env:
       ANDROID_HOME: /home/runner/.buildozer/android/platform/android-sdk
@@ -14,17 +14,14 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
 
-      - name: Check project files and buildozer.spec
+      - name: Problem 1 - Check build-tools in buildozer.spec
         run: |
-          pwd
-          ls -la
-          ls -la Apkproject 2>/dev/null || true
           SPEC="buildozer.spec"
           [ -f "Apkproject/buildozer.spec" ] && SPEC="Apkproject/buildozer.spec"
-          echo "Using SPEC: $SPEC"
-          grep -E "^(title|package\.name|android\.api|android\.minapi|android\.ndk|android\.build_tools_version|android\.accept_sdk_license|p4a\.branch|requirements)" "$SPEC" || true
+          echo "Checking: $SPEC"
+          grep -nE "android\.(api|minapi|ndk|build_tools_version|accept_sdk_license)" "$SPEC" || true
 
-      - name: Setup and check sdkmanager packages
+      - name: Problem 1 - Install stable SDK & build-tools
         run: |
           SDK_DIR="/home/runner/.buildozer/android/platform/android-sdk"
           mkdir -p "$SDK_DIR/cmdline-tools"
@@ -33,4 +30,4 @@ jobs:
           mv "$SDK_DIR/cmdline-tools/cmdline-tools" "$SDK_DIR/cmdline-tools/latest"
           yes | "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK_DIR" --licenses > /dev/null || true
           "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK_DIR" --install "platform-tools" "platforms;android-33" "build-tools;33.0.2"
-          "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK_DIR" --list_installed
+          "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK_DIR" --list_installed | grep -E "build-tools|platforms|platform-tools" || true
