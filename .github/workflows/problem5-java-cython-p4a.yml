@@ -1,0 +1,26 @@
+name: Problem 5 - Java Cython p4a Check
+
+on:
+  workflow_dispatch:
+
+jobs:
+  problem-5-java-cython-p4a:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Problem 5 - Check Java, Cython and python-for-android
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends openjdk-17-jdk
+          java -version
+          python -m pip install --upgrade pip setuptools wheel
+          pip install "cython==0.29.36" "python-for-android" "buildozer"
+          cython --version
