@@ -36,8 +36,9 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            git zip unzip curl openjdk-17-jdk autoconf automake libtool libtool-bin pkg-config \
+            git zip unzip curl openjdk-17-jdk autoconf automake libtool libtool-bin m4 pkg-config \
             zlib1g-dev libncurses5-dev libffi-dev libssl-dev lld clang
+          sudo apt-get install -y --reinstall libtool libtool-bin autoconf automake m4
           python -m pip install --upgrade pip wheel
           pip install "cython==0.29.36" "buildozer"
 
@@ -61,15 +62,16 @@ jobs:
           JAVA_HOME: /usr/lib/jvm/java-17-openjdk-amd64
           ANDROID_HOME: /home/runner/.buildozer/android/platform/android-sdk
           ANDROID_SDK_ROOT: /home/runner/.buildozer/android/platform/android-sdk
-          ACLOCAL_PATH: /usr/share/aclocal
+          ACLOCAL_PATH: /usr/share/aclocal:/usr/local/share/aclocal
         run: |
           set -o pipefail
+          ls -la /usr/share/aclocal | head -n 30 || true
           buildozer android debug 2>&1 | tee build.log
 
       - name: Show real error summary if failed
         if: failure()
         run: |
-          grep -i -E "error:|exception|failed|command failed|no such file|ndk|autoreconf|aclocal" build.log | tail -n 40 || true
+          grep -i -E "error:|exception|failed|command failed|no such file|ndk|autoreconf|aclocal|lt_sys" build.log | tail -n 40 || true
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
