@@ -30,9 +30,9 @@ jobs:
           path: |
             ~/.buildozer
             ~/.gradle
-          key: buildozer-${{ runner.os }}-${{ hashFiles('buildozer.spec') }}
+          key: buildozer-v2-${{ runner.os }}-${{ hashFiles('buildozer.spec') }}
           restore-keys: |
-            buildozer-${{ runner.os }}-
+            buildozer-v2-${{ runner.os }}-
 
       - name: Install Python build tools
         run: |
@@ -45,11 +45,11 @@ jobs:
         run: |
           export PATH="$HOME/.local/bin:$PATH"
           SDK_ROOT="$HOME/.buildozer/android/platform/android-sdk"
+          rm -rf "$SDK_ROOT"
           mkdir -p "$SDK_ROOT/cmdline-tools"
           cd /tmp
           curl -fsSL -o cmdline-tools.zip https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip
           unzip -q -o cmdline-tools.zip -d /tmp/cmdline-tmp
-          rm -rf "$SDK_ROOT/cmdline-tools/latest"
           mv /tmp/cmdline-tmp/cmdline-tools "$SDK_ROOT/cmdline-tools/latest"
           yes | "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK_ROOT" --licenses || true
           "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK_ROOT" \
@@ -60,6 +60,8 @@ jobs:
       - name: Build APK with Buildozer
         env:
           JAVA_HOME: /usr/lib/jvm/java-17-openjdk-amd64
+          ANDROID_SDK_ROOT: /home/runner/.buildozer/android/platform/android-sdk
+          ANDROID_HOME: /home/runner/.buildozer/android/platform/android-sdk
         run: |
           export PATH="$HOME/.local/bin:$PATH"
           buildozer -v android debug
