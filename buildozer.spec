@@ -1,7 +1,7 @@
 [app]
 
-title = Pramanit Satya Cartoon AI
-package.name = pramanitsatyacartoonai
+title = Pramanit Satya AI
+package.name = pramanitsatyaai
 package.domain = org.rambhawan
 
 source.dir = .
@@ -20,7 +20,11 @@ android.permissions = INTERNET
 android.api = 33
 android.minapi = 21
 android.ndk = 25b
+android.ndk_api = 21
+android.archs = arm64-v8a
 android.accept_sdk_license = True
+
+p4a.branch = master
 
 [buildozer]
 
