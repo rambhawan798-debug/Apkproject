@@ -12,7 +12,7 @@ on:
 
 jobs:
   build-apk:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
 
     steps:
       - name: Checkout code
@@ -38,7 +38,6 @@ jobs:
           sudo apt-get install -y --no-install-recommends \
             git zip unzip curl openjdk-17-jdk autoconf automake libtool libtool-bin m4 pkg-config \
             zlib1g-dev libncurses5-dev libffi-dev libssl-dev lld clang
-          sudo apt-get install -y --reinstall libtool libtool-bin autoconf automake m4
           python -m pip install --upgrade pip wheel
           pip install "cython==0.29.36" "buildozer"
 
@@ -65,7 +64,23 @@ jobs:
           ACLOCAL_PATH: /usr/share/aclocal:/usr/local/share/aclocal
         run: |
           set -o pipefail
-          ls -la /usr/share/aclocal | head -n 30 || true
+          (
+            sleep 120
+            while true; do
+              LIBFFI_DIR=$(find .buildozer -path "*/other_builds/libffi/*/libffi" -maxdepth 6 2>/dev/null | head -n 1 || true)
+              if [ -n "$LIBFFI_DIR" ] && [ -f "$LIBFFI_DIR/configure.ac" ]; then
+                if ! grep -q "LT_SYS_SYMBOL_USCORE" "$LIBFFI_DIR/aclocal.m4" 2>/dev/null; then
+                  cp -f /usr/share/aclocal/libtool.m4 /usr/share/aclocal/ltoptions.m4 /usr/share/aclocal/ltsugar.m4 /usr/share/aclocal/ltversion.m4 /usr/share/aclocal/lt~obsolete.m4 "$LIBFFI_DIR/" 2>/dev/null || true
+                  mkdir -p "$LIBFFI_DIR/m4"
+                  cp -f /usr/share/aclocal/lt*.m4 /usr/share/aclocal/libtool.m4 "$LIBFFI_DIR/m4/" 2>/dev/null || true
+                fi
+              fi
+              sleep 15
+            done
+          ) &
+          WATCHER_PID=$!
+          trap "kill $WATCHER_PID 2>/dev/null || true" EXIT
+
           buildozer android debug 2>&1 | tee build.log
 
       - name: Show real error summary if failed
