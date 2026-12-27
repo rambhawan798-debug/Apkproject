@@ -1,26 +1,24 @@
-name: Problem 2 - Spec Check
+name: Problem 3 - Path & Cache Check
 
 on:
   workflow_dispatch:
 
 jobs:
-  problem-2-spec:
+  problem-3-path-cache:
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
 
-      - name: Problem 2 - Inspect buildozer.spec and main.py
+      - name: Problem 3 - Check folder layout and main.py
         run: |
-          SPEC="buildozer.spec"
-          [ -f "Apkproject/buildozer.spec" ] && SPEC="Apkproject/buildozer.spec"
-          echo "SPEC file: $SPEC"
-          ls -la "$(dirname "$SPEC")"
-          grep -nE "^#?\s*(title|package\.name|package\.domain|source\.include_exts|requirements|android\.api|android\.minapi|android\.ndk|android\.build_tools_version|android\.archs|android\.accept_sdk_license|p4a\.branch|log_level)" "$SPEC" || true
+          pwd
+          ls -la
+          find . -maxdepth 3 -not -path '*/.*'
 
-      - name: Problem 2 - Check for rc or invalid values
+      - name: Problem 3 - Check cache paths and old buildozer folders
         run: |
-          SPEC="buildozer.spec"
-          [ -f "Apkproject/buildozer.spec" ] && SPEC="Apkproject/buildozer.spec"
-          grep -nE "rc|alpha|beta|develcop|platfom" "$SPEC" || echo "No rc/typo strings found in spec"
+          ls -la ~/.buildozer 2>/dev/null || echo "No ~/.buildozer on runner"
+          ls -la .buildozer 2>/dev/null || echo "No .buildozer in repo"
+          ls -la Apkproject/.buildozer 2>/dev/null || echo "No .buildozer in Apkproject"
