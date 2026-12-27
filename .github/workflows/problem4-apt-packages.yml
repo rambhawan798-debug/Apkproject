@@ -1,0 +1,21 @@
+name: Problem 4 - APT Packages Check
+
+on:
+  workflow_dispatch:
+
+jobs:
+  problem-4-apt:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Problem 4 - Test apt-get packages without libtinfo5
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            git zip unzip openjdk-17-jdk autoconf automake libtool libtool-bin \
+            libltdl-dev pkg-config zlib1g-dev libncurses5-dev libncursesw5-dev \
+            cmake libffi-dev libssl-dev lld clang
+          dpkg -l | grep -E "ncurses|tinfo|openjdk|cmake|clang" || true
