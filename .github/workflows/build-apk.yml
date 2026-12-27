@@ -55,6 +55,33 @@ jobs:
             "build-tools;33.0.2"
           ln -sfn "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager" "$SDK_DIR/tools/bin/sdkmanager"
 
+      - name: Pre-patch python-for-android libffi recipe
+        run: |
+          python - <<'EOF'
+          import glob, pathlib
+
+          paths = glob.glob("/opt/hostedtoolcache/Python/**/site-packages/pythonforandroid/recipes/libffi/__init__.py", recursive=True)
+          paths += glob.glob("/home/runner/.local/**/pythonforandroid/recipes/libffi/__init__.py", recursive=True)
+          for p in paths:
+              path = pathlib.Path(p)
+              text = path.read_text(encoding="utf-8")
+              if "LT_SYS_SYMBOL_USCORE" not in text:
+                  hook = """
+          import subprocess, shutil, glob as _g
+          m4_src = "/usr/share/aclocal"
+          m4_dst = pathlib.Path(self.get_build_dir(arch.arch)) / "m4"
+          m4_dst.mkdir(parents=True, exist_ok=True)
+          for f in _g.glob(f"{m4_src}/lt*.m4") + [f"{m4_src}/libtool.m4"]:
+              shutil.copy2(f, m4_dst)
+          env["ACLOCAL_PATH"] = m4_src
+          subprocess.run(["libtoolize", "--copy", "--force", "--install"], cwd=self.get_build_dir(arch.arch), check=False)
+          """
+                  if "shprint(sh.Command('./autogen.sh')" in text:
+                      text = text.replace("shprint(sh.Command('./autogen.sh')", hook + "\n        shprint(sh.Command('./autogen.sh')")
+                      path.write_text(text, encoding="utf-8")
+                      print("Patched:", path)
+          EOF
+
       - name: Build APK
         id: build_step
         env:
@@ -64,23 +91,6 @@ jobs:
           ACLOCAL_PATH: /usr/share/aclocal:/usr/local/share/aclocal
         run: |
           set -o pipefail
-          (
-            sleep 120
-            while true; do
-              LIBFFI_DIR=$(find .buildozer -path "*/other_builds/libffi/*/libffi" -maxdepth 6 2>/dev/null | head -n 1 || true)
-              if [ -n "$LIBFFI_DIR" ] && [ -f "$LIBFFI_DIR/configure.ac" ]; then
-                if ! grep -q "LT_SYS_SYMBOL_USCORE" "$LIBFFI_DIR/aclocal.m4" 2>/dev/null; then
-                  cp -f /usr/share/aclocal/libtool.m4 /usr/share/aclocal/ltoptions.m4 /usr/share/aclocal/ltsugar.m4 /usr/share/aclocal/ltversion.m4 /usr/share/aclocal/lt~obsolete.m4 "$LIBFFI_DIR/" 2>/dev/null || true
-                  mkdir -p "$LIBFFI_DIR/m4"
-                  cp -f /usr/share/aclocal/lt*.m4 /usr/share/aclocal/libtool.m4 "$LIBFFI_DIR/m4/" 2>/dev/null || true
-                fi
-              fi
-              sleep 15
-            done
-          ) &
-          WATCHER_PID=$!
-          trap "kill $WATCHER_PID 2>/dev/null || true" EXIT
-
           buildozer android debug 2>&1 | tee build.log
 
       - name: Show real error summary if failed
