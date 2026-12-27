@@ -1,24 +1,53 @@
-name: Problem 3 - Path & Cache Check
+name: Build Android APK
 
 on:
   workflow_dispatch:
 
 jobs:
-  problem-3-path-cache:
+  build-apk:
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
 
-      - name: Problem 3 - Check folder layout and main.py
-        run: |
-          pwd
-          ls -la
-          find . -maxdepth 3 -not -path '*/.*'
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
 
-      - name: Problem 3 - Check cache paths and old buildozer folders
+      - name: Install system dependencies
         run: |
-          ls -la ~/.buildozer 2>/dev/null || echo "No ~/.buildozer on runner"
-          ls -la .buildozer 2>/dev/null || echo "No .buildozer in repo"
-          ls -la Apkproject/.buildozer 2>/dev/null || echo "No .buildozer in Apkproject"
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            git zip unzip openjdk-17-jdk autoconf automake libtool libtool-bin \
+            libltdl-dev pkg-config zlib1g-dev libncurses5-dev libncursesw5-dev \
+            cmake libffi-dev libssl-dev lld clang
+
+      - name: Cache Buildozer and Android SDK
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.buildozer
+            ~/.gradle
+          key: buildozer-${{ runner.os }}-${{ hashFiles('buildozer.spec') }}
+          restore-keys: |
+            buildozer-${{ runner.os }}-
+
+      - name: Install Python build tools
+        run: |
+          python -m pip install --upgrade pip setuptools wheel
+          pip install "cython==0.29.36" "python-for-android" "buildozer"
+
+      - name: Build APK with Buildozer
+        env:
+          JAVA_HOME: /usr/lib/jvm/java-17-openjdk-amd64
+        run: |
+          export PATH="$HOME/.local/bin:$PATH"
+          yes | buildozer android debug
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-debug-apk
+          path: bin/*.apk
