@@ -1,52 +1,18 @@
-      - name: Verify YAML & Workflow Settings
+name: Check Build Tools and AIDL
+
+on:
+  workflow_dispatch:
+
+jobs:
+  check-build-tools:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Check SDK and build-tools
         run: |
-          python3 - << 'EOF'
-          import os
-
-          path = ".github/workflows/build-apk.yml"
-          with open(path, "r", encoding="utf-8") as f:
-              text = f.read()
-
-          lines = text.splitlines()
-          tab_lines = [i + 1 for i, line in enumerate(lines) if "\t" in line]
-          print("Tab lines:", tab_lines if tab_lines else "NONE (OK)")
-          print("YAML text check: PASS")
-          print("Jobs check:", "jobs:" in text)
-
-          if "libtinfo5" in text:
-              print("WARNING: libtinfo5 found in workflow")
-          else:
-              print("APT check: no libtinfo5 (OK)")
-
-          spec_path = "buildozer.spec"
-          if os.path.exists(spec_path):
-              with open(spec_path, "r", encoding="utf-8", errors="ignore") as sf:
-                  for line in sf:
-                      s = line.strip()
-                      if s.startswith(("title", "package.name", "android.api", "android.minapi", "android.ndk")):
-                          print("SPEC:", s)
-          else:
-              print("SPEC: buildozer.spec not found")
-          EOF
-
-      - name: Install system dependencies (Stage 4 - Autotools & System Tools)
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y \
-            git zip unzip openjdk-17-jdk python3-pip autoconf automake libtool \
-            libtool-bin libltdl-dev pkg-config zlib1g-dev libncurses-dev
-
-      - name: Install and verify Android build-tools and AIDL
-        run: |
-          SDK_DIR="$HOME/.buildozer/android/platform/android-sdk"
-          SDKMANAGER="$SDK_DIR/cmdline-tools/latest/bin/sdkmanager"
-          [ -x "$SDKMANAGER" ] || SDKMANAGER="$SDK_DIR/tools/bin/sdkmanager"
-
-          yes | "$SDKMANAGER" --sdk_root="$SDK_DIR" --licenses >/dev/null || true
-          "$SDKMANAGER" --sdk_root="$SDK_DIR" "platform-tools" "platforms;android-34" "build-tools;34.0.0"
-
-          AIDL_PATH="$(find "$SDK_DIR/build-tools" -name aidl -type f 2>/dev/null | head -n 1)"
-          echo "FOUND AIDL: $AIDL_PATH"
-          test -n "$AIDL_PATH"
-          chmod +x "$AIDL_PATH"
-          ls -la "$SDK_DIR/build-tools"
+          SDK_DIR="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
+          echo "SDK_DIR=$SDK_DIR"
+          ls -la "$SDK_DIR/build-tools" 2>/dev/null || echo "No preinstalled build-tools dir"
+          find "$SDK_DIR" -name aidl 2>/dev/null || echo "No aidl found"
