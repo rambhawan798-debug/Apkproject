@@ -1,0 +1,23 @@
+name: Check APT Dependencies
+
+on:
+  workflow_dispatch:
+
+jobs:
+  check-apt:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Check workflow apt lines
+        run: |
+          grep -nE "apt-get|libncurses|libtinfo|openjdk|autoconf|automake|libtool|pkg-config|zlib|libssl|clang|lld" .github/workflows/build-apk.yml || true
+
+      - name: Update apt and check packages
+        run: |
+          sudo apt-get update
+          for pkg in libncurses-dev openjdk-17-jdk autoconf automake libtool pkg-config zlib1g-dev libffi-dev git unzip zip; do
+            echo "=== $pkg ==="
+            apt-cache policy "$pkg" | head -n 5
+          done
