@@ -1,0 +1,30 @@
+name: Check SDK and Cache
+
+on:
+  workflow_dispatch:
+
+jobs:
+  check-sdk-cache:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Check buildozer.spec Android settings
+        run: |
+          if [ -f buildozer.spec ]; then
+            grep -nE "android\.(api|minapi|ndk|sdk|accept_sdk_license|build_tools_version)" buildozer.spec || true
+          else
+            echo "buildozer.spec not found"
+          fi
+
+      - name: Check workflow SDK/NDK/cache lines
+        run: |
+          grep -nE "ANDROID|NDK|SDK|build-tools|cache|actions/cache|p4a|buildozer" .github/workflows/build-apk.yml || true
+
+      - name: Check Java and environment tools
+        run: |
+          java -version || true
+          echo "ANDROID_HOME=${ANDROID_HOME:-unset}"
+          echo "ANDROID_SDK_ROOT=${ANDROID_SDK_ROOT:-unset}"
+          ls -la "${ANDROID_HOME:-/opt}" 2>/dev/null || true
