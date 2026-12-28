@@ -96,8 +96,6 @@ jobs:
           echo "FOUND AIDL: $AIDL_PATH"
           test -n "$AIDL_PATH"
           chmod +x "$AIDL_PATH" 2>/dev/null || sudo chmod +x "$AIDL_PATH" || true
-          ls -la "$SDK_DIR/build-tools"
-          ls -la "$SDK_DIR/tools/bin/sdkmanager"
 
       - name: Prepare buildozer.spec for SDK & licenses
         run: |
@@ -139,8 +137,20 @@ jobs:
           ANDROID_HOME: /home/runner/.buildozer/android/platform/android-sdk
           PATH: /home/runner/.buildozer/android/platform/android-sdk/tools/bin:/home/runner/.buildozer/android/platform/android-sdk/cmdline-tools/latest/bin:/home/runner/.buildozer/android/platform/android-sdk/platform-tools:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
         run: |
+          LOG_FILE="/tmp/buildozer.log"
+          set +e
+          yes | buildozer android debug > "$LOG_FILE" 2>&1
+          RC=$?
           set -e
-          yes | buildozer android debug
+
+          if [ "$RC" -ne 0 ]; then
+            echo "=== BUILDOZER FAILED (exit $RC) ==="
+            grep -nE "Command failed|ERROR:|Exception|FAILURE:|aidl|aapt|No such file|permission denied|out of memory|Killed" "$LOG_FILE" | tail -n 60 || true
+            echo "=== LAST 60 LINES ==="
+            tail -n 60 "$LOG_FILE"
+            exit "$RC"
+          fi
+
           ls -lh bin/
 
       - name: Upload APK artifact
