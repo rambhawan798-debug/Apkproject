@@ -1,0 +1,37 @@
+name: Inspect Lines 85-105
+
+on:
+  workflow_dispatch:
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Show lines 85-105 with hidden chars
+        run: |
+          python3 - << 'EOF'
+          import yaml
+
+          path = ".github/workflows/build-apk.yml"
+          with open(path, "r", encoding="utf-8", errors="replace") as f:
+              lines = f.read().splitlines()
+
+          print(f"Total lines: {len(lines)}")
+          start = max(0, 84)
+          end = min(len(lines), 105)
+
+          for idx in range(start, end):
+              line = lines[idx]
+              tab_flag = " <-- TAB!" if "\t" in line else ""
+              print(f"{idx+1:3d}: {repr(line)}{tab_flag}")
+
+          print("\n--- YAML PARSER CHECK ---")
+          try:
+              yaml.safe_load("\n".join(lines))
+              print("YAML OK")
+          except yaml.YAMLError as e:
+              print(e)
+          EOF
