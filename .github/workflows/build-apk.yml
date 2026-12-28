@@ -53,7 +53,8 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y \
             git zip unzip openjdk-17-jdk python3-pip autoconf automake libtool \
-            libtool-bin libltdl-dev pkg-config zlib1g-dev libncurses-dev
+            libtool-bin libltdl-dev pkg-config zlib1g-dev libncurses-dev \
+            build-essential ccache libffi-dev libssl-dev
 
       - name: Install and verify Android build-tools and AIDL
         run: |
@@ -91,3 +92,24 @@ jobs:
           test -n "$AIDL_PATH"
           chmod +x "$AIDL_PATH"
           ls -la "$SDK_DIR/build-tools"
+
+      - name: Install Buildozer and Cython
+        run: |
+          python3 -m pip install --upgrade pip wheel setuptools
+          pip install --break-system-packages buildozer cython==0.29.36
+
+      - name: Build APK with Buildozer
+        env:
+          ANDROID_SDK_ROOT: /home/runner/.buildozer/android/platform/android-sdk
+          ANDROID_HOME: /home/runner/.buildozer/android/platform/android-sdk
+        run: |
+          set -e
+          yes | buildozer android debug
+          ls -lh bin/
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: debug-apk
+          path: bin/*.apk
+          if-no-files-found: error
