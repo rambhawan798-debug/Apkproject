@@ -21,15 +21,13 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-
-      - name: Install system dependencies (Stage 4 - Autotools & System Tools)
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y \
-            git zip unzip openjdk-17-jdk python3-pip autoconf automake libtool \
-            libtool-bin libltdl-dev pkg-config m4 zlib1g-dev libncurses-dev \
-            cmake libffi-dev libssl-dev build-essential
-
+   - name: Install system dependencies (Stage 4 - Autotools & System Tools)
+     run: |
+         sudo apt-get update
+         sudo apt-get install -y \
+         git zip unzip openjdk-17-jdk python3-pip autoconf automake libtool \
+         libtool-bin libltdl-dev pkg-config m4 zlib1g-dev libncurses-dev \
+         cmake libffi-dev libssl-dev build-essential
       - name: Lock NDK environment (Stage 8 - prevent 27.3 vs r25b clash)
         run: |
           echo "ANDROID_NDK_HOME=/home/runner/.buildozer/android/platform/android-ndk-r25b" >> $GITHUB_ENV
