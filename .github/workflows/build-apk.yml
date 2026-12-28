@@ -54,19 +54,18 @@ jobs:
           sudo apt-get install -y \
             git zip unzip openjdk-17-jdk python3-pip autoconf automake libtool \
             libtool-bin libltdl-dev pkg-config zlib1g-dev libncurses-dev \
-            build-essential ccache libffi-dev libssl-dev
+            build-essential ccache libffi-dev libssl-dev curl
 
-      - name: Install and verify Android build-tools and AIDL
+      - name: Install and verify Android SDK, build-tools, legacy sdkmanager shim, and AIDL
         run: |
           set -e
           SDK_DIR="$HOME/.buildozer/android/platform/android-sdk"
-          mkdir -p "$SDK_DIR/cmdline-tools"
+          mkdir -p "$SDK_DIR/cmdline-tools" "$SDK_DIR/tools/bin"
 
           SDKMANAGER=""
           for cand in \
             "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager" \
             "$SDK_DIR/cmdline-tools/bin/sdkmanager" \
-            "$SDK_DIR/tools/bin/sdkmanager" \
             "${ANDROID_SDK_ROOT:-}/cmdline-tools/latest/bin/sdkmanager" \
             "${ANDROID_HOME:-}/cmdline-tools/latest/bin/sdkmanager"
           do
@@ -79,10 +78,18 @@ jobs:
           if [ -z "$SDKMANAGER" ]; then
             TMP_ZIP="/tmp/cmdline-tools.zip"
             curl -fsSL "https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip" -o "$TMP_ZIP"
+            rm -rf "$SDK_DIR/cmdline-tools/cmdline-tools" "$SDK_DIR/cmdline-tools/latest"
             unzip -qo "$TMP_ZIP" -d "$SDK_DIR/cmdline-tools"
             mv "$SDK_DIR/cmdline-tools/cmdline-tools" "$SDK_DIR/cmdline-tools/latest"
             SDKMANAGER="$SDK_DIR/cmdline-tools/latest/bin/sdkmanager"
           fi
+
+          # Buildozer jis purane tools/bin/sdkmanager path ko khojta hai, uske liye wrapper banao
+          cat << EOF > "$SDK_DIR/tools/bin/sdkmanager"
+          #!/usr/bin/env bash
+          exec "$SDKMANAGER" --sdk_root="$SDK_DIR" "\$@"
+          EOF
+          chmod +x "$SDKMANAGER" "$SDK_DIR/tools/bin/sdkmanager"
 
           yes | "$SDKMANAGER" --sdk_root="$SDK_DIR" --licenses >/dev/null || true
           "$SDKMANAGER" --sdk_root="$SDK_DIR" "platform-tools" "platforms;android-34" "build-tools;34.0.0"
@@ -92,6 +99,36 @@ jobs:
           test -n "$AIDL_PATH"
           chmod +x "$AIDL_PATH"
           ls -la "$SDK_DIR/build-tools"
+          ls -la "$SDK_DIR/tools/bin/sdkmanager"
+
+      - name: Prepare buildozer.spec for SDK & licenses
+        run: |
+          python3 - << 'EOF'
+          import os, re
+
+          path = "buildozer.spec"
+          if not os.path.exists(path):
+              print("buildozer.spec not found, skipping")
+              raise SystemExit(0)
+
+          with open(path, "r", encoding="utf-8", errors="ignore") as f:
+              content = f.read()
+
+          def set_spec_key(text, key, value):
+              pattern = rf"^#?\s*{re.escape(key)}\s*=.*$"
+              line = f"{key} = {value}"
+              if re.search(pattern, text, flags=re.M):
+                  return re.sub(pattern, line, text, flags=re.M)
+              return text + f"\n{line}\n"
+
+          content = set_spec_key(content, "android.accept_sdk_license", "True")
+          content = set_spec_key(content, "android.api", "34")
+          content = set_spec_key(content, "android.minapi", "21")
+
+          with open(path, "w", encoding="utf-8") as f:
+              f.write(content)
+          print("Updated buildozer.spec (accept_sdk_license=True, api=34, minapi=21)")
+          EOF
 
       - name: Install Buildozer and Cython
         run: |
@@ -102,6 +139,7 @@ jobs:
         env:
           ANDROID_SDK_ROOT: /home/runner/.buildozer/android/platform/android-sdk
           ANDROID_HOME: /home/runner/.buildozer/android/platform/android-sdk
+          PATH: /home/runner/.buildozer/android/platform/android-sdk/tools/bin:/home/runner/.buildozer/android/platform/android-sdk/cmdline-tools/latest/bin:/home/runner/.buildozer/android/platform/android-sdk/platform-tools:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
         run: |
           set -e
           yes | buildozer android debug
