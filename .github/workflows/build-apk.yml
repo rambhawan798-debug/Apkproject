@@ -42,7 +42,7 @@ jobs:
           path: |
             ~/.buildozer
             .buildozer
-          key: buildozer-p4a-r25b-${{ hashFiles('buildozer.spec') }}
+          key: buildozer-p4a-r25b-v2-${{ hashFiles('buildozer.spec') }}
 
       - name: Install Buildozer and Cython
         run: |
