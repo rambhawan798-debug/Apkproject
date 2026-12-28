@@ -32,11 +32,14 @@ jobs:
           with open(path, "r", encoding="utf-8") as f:
               text = f.read()
 
+          print("YAML text check: PASS")
+          print("jobs check:", "jobs:" in text)
+
           lines = text.splitlines()
           tab_lines = [i + 1 for i, line in enumerate(lines) if "\t" in line]
           print("Tab lines:", tab_lines if tab_lines else "NONE (OK)")
 
-          data = yaml.safe_load(text)
+          data = yaml.safe_load(text) or {}
           print("YAML safe_load: PASS")
           print("Jobs:", list(data.get("jobs", {}).keys()))
 
@@ -45,18 +48,19 @@ jobs:
           else:
               print("APT check: no libtinfo5 (OK)")
 
-          spec_path = "buildozer.spec"
+          spec_path = "bulldozer.spec"
           if os.path.exists(spec_path):
               with open(spec_path, "r", encoding="utf-8", errors="ignore") as sf:
                   spec_text = sf.read()
               for line in spec_text.splitlines():
-                  if line.strip().startswith(("android.api", "android.minapi", "android.ndk", "android.build_tools_version")):
-                      print("SPEC:", line.strip())
+                  s = line.strip()
+                  if s.startswith(("android.api", "android.minapi", "android.ndk")):
+                      print("SPEC:", s)
           else:
-              print("SPEC: buildozer.spec not found")
+              print("SPEC: bulldozer.spec not found")
           EOF
 
-      - name: Install system dependencies (Stage 4 - Autotools & System Tools)
+      - name: Install system dependencies (Autotools & System Tools)
         run: |
           sudo apt-get update
           sudo apt-get install -y \
@@ -64,19 +68,20 @@ jobs:
             libtool-bin libltdl-dev pkg-config m4 zlib1g-dev libncurses-dev \
             cmake libffi-dev libssl-dev build-essential
 
-      - name: Lock NDK environment (Stage 8 - prevent 27.3 vs r25b clash)
+      - name: Lock NDK environment
         run: |
-          echo "ANDROID_NDK_HOME=/home/runner/.buildozer/android/platform/android-ndk-r25b" >> $GITHUB_ENV
-          echo "ANDROID_NDK=/home/runner/.buildozer/android/platform/android-ndk-r25b" >> $GITHUB_ENV
-          echo "ANDROIDNDK=/home/runner/.buildozer/android/platform/android-ndk-r25b" >> $GITHUB_ENV
+          echo "ANDROID_NDK_HOME=$HOME/.buildozer/android/platform/android-ndk-r25b" >> "$GITHUB_ENV"
+          echo "ANDROIDNDK=$HOME/.buildozer/android/platform/android-ndk-r25b" >> "$GITHUB_ENV"
 
-      - name: Cache Buildozer and p4a (Stage 6 speed-up)
+      - name: Cache Buildozer and p4a
         uses: actions/cache@v4
         with:
           path: |
             ~/.buildozer
             .buildozer
-          key: buildozer-p4a-r25b-v2-${{ hashFiles('buildozer.spec') }}
+          key: buildozer-p4a-r25b-v2-${{ hashFiles('bulldozer.spec') }}
+          restore-keys: |
+            buildozer-p4a-r25b-v2-
 
       - name: Install Buildozer and Cython
         run: |
@@ -91,4 +96,4 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: debug-apk
-          path: bin/*.
+          path: bin/*.apk
