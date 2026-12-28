@@ -65,11 +65,9 @@ jobs:
           SDKMANAGER=""
           for cand in \
             "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager" \
-            "$SDK_DIR/cmdline-tools/bin/sdkmanager" \
-            "${ANDROID_SDK_ROOT:-}/cmdline-tools/latest/bin/sdkmanager" \
-            "${ANDROID_HOME:-}/cmdline-tools/latest/bin/sdkmanager"
+            "$SDK_DIR/cmdline-tools/bin/sdkmanager"
           do
-            if [ -n "$cand" ] && [ -x "$cand" ]; then
+            if [ -x "$cand" ]; then
               SDKMANAGER="$cand"
               break
             fi
@@ -84,12 +82,12 @@ jobs:
             SDKMANAGER="$SDK_DIR/cmdline-tools/latest/bin/sdkmanager"
           fi
 
-          # Buildozer jis purane tools/bin/sdkmanager path ko khojta hai, uske liye wrapper banao
           cat << EOF > "$SDK_DIR/tools/bin/sdkmanager"
           #!/usr/bin/env bash
           exec "$SDKMANAGER" --sdk_root="$SDK_DIR" "\$@"
           EOF
-          chmod +x "$SDKMANAGER" "$SDK_DIR/tools/bin/sdkmanager"
+
+          chmod +x "$SDKMANAGER" "$SDK_DIR/tools/bin/sdkmanager" 2>/dev/null || sudo chmod +x "$SDKMANAGER" "$SDK_DIR/tools/bin/sdkmanager" || true
 
           yes | "$SDKMANAGER" --sdk_root="$SDK_DIR" --licenses >/dev/null || true
           "$SDKMANAGER" --sdk_root="$SDK_DIR" "platform-tools" "platforms;android-34" "build-tools;34.0.0"
@@ -97,7 +95,7 @@ jobs:
           AIDL_PATH="$(find "$SDK_DIR" -name aidl -type f 2>/dev/null | head -n 1)"
           echo "FOUND AIDL: $AIDL_PATH"
           test -n "$AIDL_PATH"
-          chmod +x "$AIDL_PATH"
+          chmod +x "$AIDL_PATH" 2>/dev/null || sudo chmod +x "$AIDL_PATH" || true
           ls -la "$SDK_DIR/build-tools"
           ls -la "$SDK_DIR/tools/bin/sdkmanager"
 
