@@ -1,3 +1,27 @@
+name: Build APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  actions: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
       - name: Verify YAML & Workflow Settings
         run: |
           python3 - << 'EOF'
@@ -7,11 +31,15 @@
           with open(path, "r", encoding="utf-8") as f:
               text = f.read()
 
+          print("YAML text check: PASS")
+          print("jobs check:", "jobs:" in text)
+
           lines = text.splitlines()
           tab_lines = [i + 1 for i, line in enumerate(lines) if "\t" in line]
           print("Tab lines:", tab_lines if tab_lines else "NONE (OK)")
-          print("YAML text check: PASS")
-          print("Jobs check:", "jobs:" in text)
+
+          has_build_job = any(line.strip() == "build:" for line in lines)
+          print("Build job check:", "PASS" if has_build_job else "FAIL")
 
           if "libtinfo5" in text:
               print("WARNING: libtinfo5 found in workflow")
@@ -21,17 +49,49 @@
           spec_path = "buildozer.spec"
           if os.path.exists(spec_path):
               with open(spec_path, "r", encoding="utf-8", errors="ignore") as sf:
-                  for line in sf:
-                      s = line.strip()
-                      if s.startswith(("title", "package.name", "android.api", "android.minapi", "android.ndk")):
-                          print("SPEC:", s)
+                  spec_text = sf.read()
+              for line in spec_text.splitlines():
+                  s = line.strip()
+                  if s.startswith(("android.api", "android.minapi", "android.ndk")):
+                      print("SPEC:", s)
           else:
               print("SPEC: buildozer.spec not found")
           EOF
 
-      - name: Install system dependencies (Stage 4 - Autotools & System Tools)
+      - name: Install system dependencies (Autotools & System Tools)
         run: |
           sudo apt-get update
           sudo apt-get install -y \
             git zip unzip openjdk-17-jdk python3-pip autoconf automake libtool \
-            libtool-bin libltdl-dev pkg-config zlib1g-dev libncurses-dev
+            libtool-bin libltdl-dev pkg-config m4 zlib1g-dev libncurses-dev \
+            cmake libffi-dev libssl-dev build-essential
+
+      - name: Lock NDK environment
+        run: |
+          echo "ANDROID_NDK_HOME=$HOME/.buildozer/android/platform/android-ndk-r25b" >> "$GITHUB_ENV"
+          echo "ANDROIDNDK=$HOME/.buildozer/android/platform/android-ndk-r25b" >> "$GITHUB_ENV"
+
+      - name: Cache Buildozer and p4a
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.buildozer
+            .buildozer
+          key: buildozer-p4a-r25b-v2-${{ hashFiles('buildozer.spec') }}
+          restore-keys: |
+            buildozer-p4a-r25b-v2-
+
+      - name: Install Buildozer and Cython
+        run: |
+          python3 -m pip install --upgrade pip wheel setuptools
+          pip install --upgrade buildozer cython==0.29.36
+
+      - name: Build APK
+        run: |
+          buildozer android debug
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: debug-apk
+          path: bin/*.apk
