@@ -12,49 +12,43 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v4[span_4](start_span)[span_4](end_span)
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v5[span_5](start_span)[span_5](end_span)
         with:
-          python-version: '3.11'
+          python-version: '3.11[span_6](start_span)'[span_6](end_span)
 
       - name: Install system dependencies (Stage 4 - Autotools & System Tools)
         run: |
           sudo apt-get update
           sudo apt-get install -y \
             git zip unzip openjdk-17-jdk python3-pip autoconf automake libtool \
-            libtool-bin libltdl-dev pkg-config m4 zlib1g-dev libncurses5-dev \
-            libncursesw5-dev libtinfo5 cmake libffi-dev libssl-dev build-essential
+            libtool-bin libltdl-dev pkg-config m4 zlib1g-dev libncurses-dev \
+            cmake libffi-dev libssl-dev build-essential
 
       - name: Lock NDK environment (Stage 8 - prevent 27.3 vs r25b clash)
         run: |
-          echo "ANDROID_NDK_HOME=/home/runner/.buildozer/android/platform/android-ndk-r25b" >> $GITHUB_ENV
-          echo "ANDROID_NDK=/home/runner/.buildozer/android/platform/android-ndk-r25b" >> $GITHUB_ENV
-          echo "ANDROIDNDK=/home/runner/.buildozer/android/platform/android-ndk-r25b" >> $GITHUB_ENV
+          echo "ANDROID_NDK_HOME=/home/runner/.buildozer/android/platform/android-ndk-r25b" >> $GITHUB_ENV[span_7](start_span)[span_7](end_span)[span_8](start_span)[span_8](end_span)
+          echo "ANDROID_NDK=/home/runner/.buildozer/android/platform/android-ndk-r25b" >> $GITHUB_ENV[span_9](start_span)[span_9](end_span)[span_10](start_span)[span_10](end_span)
+          echo "ANDROIDNDK=/home/runner/.buildozer/android/platform/android-ndk-r25b" >> $GITHUB_ENV[span_11](start_span)[span_11](end_span)[span_12](start_span)[span_12](end_span)
 
       - name: Cache Buildozer and p4a (Stage 6 speed-up)
-        uses: actions/cache@v4
+        uses: actions/cache@v4[span_13](start_span)[span_13](end_span)
         with:
           path: |
-            ~/.buildozer
-            .buildozer
-          key: buildozer-p4a-r25b-${{ hashFiles('buildozer.spec') }}
+            ~/.buildozer[span_14](start_span)[span_14](end_span)
+            .buildozer[span_15](start_span)[span_15](end_span)
+          key: buildozer-p4a-r25b-${{ hashFiles('buildozer.spec') }}[span_16](start_span)[span_16](end_span)
 
       - name: Install Buildozer and Cython
         run: |
-          python -m pip install --upgrade pip wheel setuptools
-          pip install --upgrade buildozer cython==0.29.36
+          python -m pip install --upgrade pip wheel setuptools[span_17](start_span)[span_17](end_span)
+          pip install --upgrade buildozer cython==0.29.36[span_18](start_span)[span_18](end_span)
 
-      - name: Build Debug APK
-        run: buildozer android debug
-
-      - name: Upload APK Artifact
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: pramanit-satya-apk
-          path: bin/*.apk
-          if-no-files-found: ignore
+      - name: Build APK
+        run: |
+          buildozer android debug
