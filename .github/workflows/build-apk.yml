@@ -97,7 +97,7 @@ jobs:
           test -n "$AIDL_PATH"
           chmod +x "$AIDL_PATH" 2>/dev/null || sudo chmod +x "$AIDL_PATH" || true
 
-      - name: Prepare buildozer.spec for SDK & licenses
+      - name: Prepare buildozer.spec for SDK, Gradle & licenses
         run: |
           python3 - << 'EOF'
           import os, re
@@ -124,38 +124,11 @@ jobs:
           with open(path, "w", encoding="utf-8") as f:
               f.write(content)
           print("Updated buildozer.spec (accept_sdk_license=True, api=34, minapi=21)")
-          EOF
 
-      - name: Install Buildozer and Cython
-        run: |
-          python3 -m pip install --upgrade pip wheel setuptools
-          pip install --break-system-packages buildozer cython==0.29.36
-
-      - name: Build APK with Buildozer
-        env:
-          ANDROID_SDK_ROOT: /home/runner/.buildozer/android/platform/android-sdk
-          ANDROID_HOME: /home/runner/.buildozer/android/platform/android-sdk
-          PATH: /home/runner/.buildozer/android/platform/android-sdk/tools/bin:/home/runner/.buildozer/android/platform/android-sdk/cmdline-tools/latest/bin:/home/runner/.buildozer/android/platform/android-sdk/platform-tools:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
-        run: |
-          LOG_FILE="/tmp/buildozer.log"
-          set +e
-          yes | buildozer android debug > "$LOG_FILE" 2>&1
-          RC=$?
-          set -e
-
-          if [ "$RC" -ne 0 ]; then
-            echo "=== BUILDOZER FAILED (exit $RC) ==="
-            grep -nE "Command failed|ERROR:|Exception|FAILURE:|aidl|aapt|No such file|permission denied|out of memory|Killed" "$LOG_FILE" | tail -n 60 || true
-            echo "=== LAST 60 LINES ==="
-            tail -n 60 "$LOG_FILE"
-            exit "$RC"
-          fi
-
-          ls -lh bin/
-
-      - name: Upload APK artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: debug-apk
-          path: bin/*.apk
-          if-no-files-found: error
+          gradle_dir = os.path.expanduser("~/.gradle")
+          os.makedirs(gradle_dir, exist_ok=True)
+          gradle_props = os.path.join(gradle_dir, "gradle.properties")
+          with open(gradle_props, "w", encoding="utf-8") as gf:
+              gf.write(
+                  "org.gradle.daemon=false\n"
+                  "
