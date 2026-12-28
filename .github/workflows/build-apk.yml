@@ -21,13 +21,49 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-   - name: Install system dependencies (Stage 4 - Autotools & System Tools)
-     run: |
-         sudo apt-get update
-         sudo apt-get install -y \
-         git zip unzip openjdk-17-jdk python3-pip autoconf automake libtool \
-         libtool-bin libltdl-dev pkg-config m4 zlib1g-dev libncurses-dev \
-         cmake libffi-dev libssl-dev build-essential
+
+      - name: Verify YAML & Workflow Settings
+        run: |
+          python3 - << 'EOF'
+          import os
+          import yaml
+
+          path = ".github/workflows/build-apk.yml"
+          with open(path, "r", encoding="utf-8") as f:
+              text = f.read()
+
+          lines = text.splitlines()
+          tab_lines = [i + 1 for i, line in enumerate(lines) if "\t" in line]
+          print("Tab lines:", tab_lines if tab_lines else "NONE (OK)")
+
+          data = yaml.safe_load(text)
+          print("YAML safe_load: PASS")
+          print("Jobs:", list(data.get("jobs", {}).keys()))
+
+          if "libtinfo5" in text:
+              print("WARNING: libtinfo5 found in workflow")
+          else:
+              print("APT check: no libtinfo5 (OK)")
+
+          spec_path = "buildozer.spec"
+          if os.path.exists(spec_path):
+              with open(spec_path, "r", encoding="utf-8", errors="ignore") as sf:
+                  spec_text = sf.read()
+              for line in spec_text.splitlines():
+                  if line.strip().startswith(("android.api", "android.minapi", "android.ndk", "android.build_tools_version")):
+                      print("SPEC:", line.strip())
+          else:
+              print("SPEC: buildozer.spec not found")
+          EOF
+
+      - name: Install system dependencies (Stage 4 - Autotools & System Tools)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            git zip unzip openjdk-17-jdk python3-pip autoconf automake libtool \
+            libtool-bin libltdl-dev pkg-config m4 zlib1g-dev libncurses-dev \
+            cmake libffi-dev libssl-dev build-essential
+
       - name: Lock NDK environment (Stage 8 - prevent 27.3 vs r25b clash)
         run: |
           echo "ANDROID_NDK_HOME=/home/runner/.buildozer/android/platform/android-ndk-r25b" >> $GITHUB_ENV
@@ -56,3 +92,4 @@ jobs:
         with:
           name: debug-apk
           path: bin/*.apk
+5buildozer.spec
