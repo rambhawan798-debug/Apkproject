@@ -1,134 +1,46 @@
-name: Build APK
+steps:
+  - name: Checkout repository
+    uses: actions/checkout@v4
 
-on:
-  workflow_dispatch:
-  push:
-    branches: [ "main" ]
+  - name: Set up Python
+    uses: actions/setup-python@v5
+    with:
+      python-version: "3.11"
 
-jobs:
-  build:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
+  - name: Install system dependencies
+    run: |
+      sudo apt-get update
+      sudo apt-get install -y --no-install-recommends \
+        build-essential \
+        git \
+        zip \
+        unzip \
+        openjdk-17-jdk \
+        python3-pip \
+        autoconf \
+        libtool \
+        pkg-config \
+        zlib1g-dev \
+        libncurses5-dev \
+        libncursesw5-dev \
+        libtinfo5 \
+        cmake \
+        libffi-dev \
+        libssl-dev \
+        automake \
+        ccache
 
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
+  - name: Install Buildozer and Cython
+    run: |
+      python -m pip install --upgrade pip
+      pip install --upgrade buildozer cython==0.29.36
 
-      - name: Verify YAML & Workflow Settings
-        run: |
-          python3 - << 'EOF'
-          import os
+  - name: Build with Buildozer
+    run: |
+      yes | buildozer -v android debug
 
-          path = ".github/workflows/build-apk.yml"
-          with open(path, "r", encoding="utf-8") as f:
-              text = f.read()
-
-          lines = text.splitlines()
-          tab_lines = [i + 1 for i, line in enumerate(lines) if "\t" in line]
-          print("Tab lines:", tab_lines if tab_lines else "NONE (OK)")
-          print("YAML text check: PASS")
-          print("Jobs check:", "jobs:" in text)
-
-          if "libtinfo5" in text:
-              print("WARNING: libtinfo5 found in workflow")
-          else:
-              print("APT check: no libtinfo5 (OK)")
-
-          spec_path = "buildozer.spec"
-          if os.path.exists(spec_path):
-              with open(spec_path, "r", encoding="utf-8", errors="ignore") as sf:
-                  for line in sf:
-                      s = line.strip()
-                      if s.startswith(("title", "package.name", "android.api", "android.minapi", "android.ndk")):
-                          print("SPEC:", s)
-          else:
-              print("SPEC: buildozer.spec not found")
-          EOF
-
-      - name: Install system dependencies (Stage 4 - Autotools & System Tools)
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y \
-            git zip unzip openjdk-17-jdk python3-pip autoconf automake libtool \
-            libtool-bin libltdl-dev pkg-config zlib1g-dev libncurses-dev \
-            build-essential ccache libffi-dev libssl-dev curl
-
-      - name: Install and verify Android SDK, build-tools, legacy sdkmanager shim, and AIDL
-        run: |
-          set -e
-          SDK_DIR="$HOME/.buildozer/android/platform/android-sdk"
-          mkdir -p "$SDK_DIR/cmdline-tools" "$SDK_DIR/tools/bin"
-
-          SDKMANAGER=""
-          for cand in \
-            "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager" \
-            "$SDK_DIR/cmdline-tools/bin/sdkmanager"
-          do
-            if [ -x "$cand" ]; then
-              SDKMANAGER="$cand"
-              break
-            fi
-          done
-
-          if [ -z "$SDKMANAGER" ]; then
-            TMP_ZIP="/tmp/cmdline-tools.zip"
-            curl -fsSL "https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip" -o "$TMP_ZIP"
-            rm -rf "$SDK_DIR/cmdline-tools/cmdline-tools" "$SDK_DIR/cmdline-tools/latest"
-            unzip -qo "$TMP_ZIP" -d "$SDK_DIR/cmdline-tools"
-            mv "$SDK_DIR/cmdline-tools/cmdline-tools" "$SDK_DIR/cmdline-tools/latest"
-            SDKMANAGER="$SDK_DIR/cmdline-tools/latest/bin/sdkmanager"
-          fi
-
-          cat << EOF > "$SDK_DIR/tools/bin/sdkmanager"
-          #!/usr/bin/env bash
-          exec "$SDKMANAGER" --sdk_root="$SDK_DIR" "\$@"
-          EOF
-
-          chmod +x "$SDKMANAGER" "$SDK_DIR/tools/bin/sdkmanager" 2>/dev/null || sudo chmod +x "$SDKMANAGER" "$SDK_DIR/tools/bin/sdkmanager" || true
-
-          yes | "$SDKMANAGER" --sdk_root="$SDK_DIR" --licenses >/dev/null || true
-          "$SDKMANAGER" --sdk_root="$SDK_DIR" "platform-tools" "platforms;android-34" "build-tools;34.0.0"
-
-          AIDL_PATH="$(find "$SDK_DIR" -name aidl -type f 2>/dev/null | head -n 1)"
-          echo "FOUND AIDL: $AIDL_PATH"
-          test -n "$AIDL_PATH"
-          chmod +x "$AIDL_PATH" 2>/dev/null || sudo chmod +x "$AIDL_PATH" || true
-
-      - name: Prepare buildozer.spec for SDK, Gradle & licenses
-        run: |
-          python3 - << 'EOF'
-          import os, re
-
-          path = "buildozer.spec"
-          if not os.path.exists(path):
-              print("buildozer.spec not found, skipping")
-              raise SystemExit(0)
-
-          with open(path, "r", encoding="utf-8", errors="ignore") as f:
-              content = f.read()
-
-          def set_spec_key(text, key, value):
-              pattern = rf"^#?\s*{re.escape(key)}\s*=.*$"
-              line = f"{key} = {value}"
-              if re.search(pattern, text, flags=re.M):
-                  return re.sub(pattern, line, text, flags=re.M)
-              return text + f"\n{line}\n"
-
-          content = set_spec_key(content, "android.accept_sdk_license", "True")
-          content = set_spec_key(content, "android.api", "34")
-          content = set_spec_key(content, "android.minapi", "21")
-
-          with open(path, "w", encoding="utf-8") as f:
-              f.write(content)
-          print("Updated buildozer.spec (accept_sdk_license=True, api=34, minapi=21)")
-
-          gradle_dir = os.path.expanduser("~/.gradle")
-          os.makedirs(gradle_dir, exist_ok=True)
-          gradle_props = os.path.join(gradle_dir, "gradle.properties")
-          with open(gradle_props, "w", encoding="utf-8") as gf:
-              gf.write(
-                  "org.gradle.daemon=false\n"
-                  "
+  - name: Upload APK artifact
+    uses: actions/upload-artifact@v4
+    with:
+      name: package
+      path: bin/*.apk
