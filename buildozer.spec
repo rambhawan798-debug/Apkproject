@@ -3,7 +3,7 @@
 title = Pramanit Satya AI
 package.name = pramanitsatyaai
 package.domain = org.rambhawan
-
+icon.filename = %(source.dir)s/icon.png
 source.dir = .
 source.include_exts = py,png,jpg,kv,atlas
 
