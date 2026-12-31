@@ -19,7 +19,7 @@ android.permissions = INTERNET
 
 android.api = 33
 android.sdk = 33
-​android.build_tools_version = 34.0.0
+​android.build_tools_version = 33.0.0
 android.minapi = 21
 android.ndk = 25b
 android.ndk_api = 21
