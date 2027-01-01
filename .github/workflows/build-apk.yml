@@ -40,9 +40,9 @@ jobs:
           path: |
             ~/.buildozer
             ~/.gradle
-          key: buildozer-v7-last-${{ runner.os }}-${{ hashFiles('buildozer.spec', 'requirements.txt') }}
+          key: buildozer-v8-cleanlog-${{ runner.os }}-${{ hashFiles('buildozer.spec', 'requirements.txt') }}
           restore-keys: |
-            buildozer-v7-last-${{ runner.os }}-
+            buildozer-v8-cleanlog-${{ runner.os }}-
 
       - name: Install system dependencies for Buildozer
         run: |
@@ -148,13 +148,11 @@ jobs:
           set -e
 
           if [ "$RC" -ne 0 ]; then
-            # Env dump लाइनों को हटाकर असली एरर लाइनें निकालें
-            grep -v -E '^[[:space:]]*[A-Z0-9_]+ = ' build_logs/buildozer.log \
-              | grep -v -E '^[[:space:]]*(PATH|PSModulePath|LS_COLORS) ' \
-              | tail -n 80 > build_logs/error_only_clean.log || true
-
-            echo "=== CLEAN ERROR TAIL ==="
-            cat build_logs/error_only_clean.log || true
+            echo "=== ASLI ERROR (ENV DUMP HATAKAR) ==="
+            grep -v -E '^[[:space:]]*#[[:space:]]+[A-Za-z0-9_]+[[:space:]]*=' build_logs/buildozer.log \
+              | grep -v -E "^[[:space:]]*'" \
+              | tail -n 100 > build_logs/real_error.log || true
+            cat build_logs/real_error.log || true
             exit "$RC"
           fi
 
