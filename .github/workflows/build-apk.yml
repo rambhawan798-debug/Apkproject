@@ -15,6 +15,10 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Check buildozer.spec exists
+        run: |
+          test -f buildozer.spec || (echo "ERROR: buildozer.spec root mein nahi mila" && exit 1)
+
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
@@ -24,23 +28,27 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y \
-            git zip unzip openjdk-17-jdk python3-pip \
+            git zip unzip openjdk-17-jdk python3-pip python3-setuptools \
             autoconf libtool pkg-config zlib1g-dev \
             libncurses5-dev libncursesw5-dev libtinfo5 \
-            cmake libffi-dev libssl-dev
+            cmake libffi-dev libssl-dev patch clang lld
 
       - name: Install Buildozer and Cython
         run: |
           python3 -m pip install --upgrade pip
-          pip3 install --upgrade buildozer cython
+          pip3 install --upgrade "cython<3.1" buildozer
 
       - name: Cache Buildozer global directory
         uses: actions/cache@v4
         with:
-          path: .buildozer_global
-          key: buildozer-global-${{ hashFiles('buildozer.spec') }}
+          path: ~/.buildozer
+          key: buildozer-v1-${{ runner.os }}-${{ hashFiles('buildozer.spec') }}
+          restore-keys: |
+            buildozer-v1-${{ runner.os }}-
 
       - name: Build APK with Buildozer
+        env:
+          BUILDOZER_WARN_ON_ROOT: "0"
         run: |
           yes | buildozer -v android debug
 
@@ -49,3 +57,4 @@ jobs:
         with:
           name: package
           path: bin/*.apk
+          if-no-files-found: error
