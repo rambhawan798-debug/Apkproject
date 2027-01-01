@@ -29,8 +29,9 @@ jobs:
           path: |
             ~/.buildozer
             ~/.gradle
-          key: buildozer-${{ runner.os }}-${{ hashFiles('buildozer.spec', 'requirements.txt') }}
+          key: buildozer-v2-${{ runner.os }}-${{ hashFiles('buildozer.spec', 'requirements.txt') }}
           restore-keys: |
+            buildozer-v2-${{ runner.os }}-
             buildozer-${{ runner.os }}-
 
       - name: Install system dependencies for Buildozer
@@ -43,9 +44,8 @@ jobs:
             libncurses5-dev libncursesw5-dev libtinfo6 \
             cmake libffi-dev libssl-dev \
             python3-dev python3-pip python3-setuptools python3-wheel \
-            lld clang make
+            lld clang make expect
 
-          # libtinfo5 नए Ubuntu रिपॉज़िटरी में नहीं मिलता, इसलिए इसे वैकल्पिक रखा है
           if apt-cache show libtinfo5 >/dev/null 2>&1; then
             sudo apt-get install -y libtinfo5 || true
           else
@@ -57,14 +57,46 @@ jobs:
           python -m pip install --upgrade pip wheel setuptools
           pip install --upgrade buildozer cython==0.29.36 virtualenv
 
-      - name: Verify buildozer.spec
+      - name: Prepare buildozer.spec
         run: |
           ls -la
           if [ ! -f buildozer.spec ]; then
             echo "ERROR: buildozer.spec not found in repository root."
             exit 1
           fi
-          grep -E "^(title|package\.name|source\.include_exts|requirements|android\.api|android\.ndk|android\.accept_sdk_license)" buildozer.spec || true
+
+          # Deprecated android.sdk token हटाएं/कमेंट करें
+          sed -i 's/^android\.sdk\s*=/# android.sdk =/' buildozer.spec || true
+
+          # यदि build-tools वर्शन 38.0.0rc2 लिखा हो तो स्थिर 34.0.0 पर बदलें
+          sed -i 's/38\.0\.0rc2/34.0.0/g' buildozer.spec || true
+
+          grep -E "^#?\s*(title|package\.name|source\.include_exts|requirements|android\.api|android\.build_tools|android\.ndk|android\.accept_sdk_license)" buildozer.spec || true
+
+      - name: Pre-install Android SDK & AIDL (build-tools)
+        run: |
+          set -e
+          export ANDROID_SDK_ROOT="$HOME/.buildozer/android/platform/android-sdk"
+          mkdir -p "$ANDROID_SDK_ROOT"
+
+          # पहले buildozer को cmdline-tools तैयार करने दें (यदि पहले से नहीं है)
+          export PATH="$HOME/.local/bin:$PATH"
+          buildozer android debug --dry-run 2>/dev/null || true
+
+          SDKMANAGER=$(find "$ANDROID_SDK_ROOT" -name "sdkmanager" -type f 2>/dev/null | head -n 1 || true)
+          if [ -n "$SDKMANAGER" ]; then
+            yes | "$SDKMANAGER" --sdk_root="$ANDROID_SDK_ROOT" --licenses >/dev/null 2>&1 || true
+            yes | "$SDKMANAGER" --sdk_root="$ANDROID_SDK_ROOT" \
+              "platform-tools" \
+              "platforms;android-34" \
+              "build-tools;34.0.0" \
+              "build-tools;33.0.2"
+          else
+            echo "sdkmanager not pre-downloaded yet; buildozer will fetch it."
+          fi
+
+          echo "=== Checking aidl ==="
+          find "$ANDROID_SDK_ROOT" -name "aidl" -type f 2>/dev/null || true
 
       - name: Build Android APK
         id: build_apk
@@ -72,6 +104,8 @@ jobs:
           set -o pipefail
           mkdir -p build_logs
           export PATH="$HOME/.local/bin:$PATH"
+          export ANDROID_SDK_ROOT="$HOME/.buildozer/android/platform/android-sdk"
+          export PATH="$ANDROID_SDK_ROOT/build-tools/34.0.0:$ANDROID_SDK_ROOT/platform-tools:$PATH"
           yes | buildozer -v android debug 2>&1 | tee build_logs/buildozer.log
 
       - name: Upload APK artifact
