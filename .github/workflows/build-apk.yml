@@ -40,9 +40,9 @@ jobs:
           path: |
             ~/.buildozer
             ~/.gradle
-          key: buildozer-v5-clean-${{ runner.os }}-${{ hashFiles('buildozer.spec', 'requirements.txt') }}
+          key: buildozer-v6-final-${{ runner.os }}-${{ hashFiles('buildozer.spec', 'requirements.txt') }}
           restore-keys: |
-            buildozer-v5-clean-${{ runner.os }}-
+            buildozer-v6-final-${{ runner.os }}-
 
       - name: Install system dependencies for Buildozer
         run: |
@@ -58,8 +58,6 @@ jobs:
 
           if apt-cache show libtinfo5 >/dev/null 2>&1; then
             sudo apt-get install -y libtinfo5 || true
-          else
-            echo "libtinfo5 not available in apt repo; continuing with libtinfo6."
           fi
 
       - name: Install Buildozer and Cython
@@ -72,18 +70,14 @@ jobs:
         run: |
           set -e
           SDK_ROOT="$ANDROID_SDK_ROOT"
-          CMDLINE_PARENT="$SDK_ROOT/cmdline-tools"
-          LATEST_DIR="$CMDLINE_PARENT/latest"
-
+          LATEST_DIR="$SDK_ROOT/cmdline-tools/latest"
           mkdir -p "$LATEST_DIR" "$SDK_ROOT/tools/bin"
 
           if [ ! -x "$LATEST_DIR/bin/sdkmanager" ]; then
-            echo "Downloading Android command-line tools..."
             curl -fsSL "https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip" -o /tmp/cmdline-tools.zip
             rm -rf /tmp/ct_extract
             mkdir -p /tmp/ct_extract
             unzip -q /tmp/cmdline-tools.zip -d /tmp/ct_extract
-
             if [ -d "/tmp/ct_extract/cmdline-tools/bin" ]; then
               rm -rf "$LATEST_DIR"
               mv /tmp/ct_extract/cmdline-tools "$LATEST_DIR"
@@ -142,8 +136,6 @@ jobs:
           set_spec_key "android.sdk_path" "$ANDROID_SDK_ROOT"
           set_spec_key "log_level" "2"
 
-          grep -E "^(android\.(api|minapi|ndk|accept_sdk_license|sdk_path)|log_level)=" buildozer.spec || true
-
       - name: Build Android APK
         run: |
           mkdir -p build_logs
@@ -155,11 +147,11 @@ jobs:
           RC=$?
           set -e
 
-          # Environment dump लाइनों को हटाकर काम का लॉग प्रिंट करें
-          grep -v -E '^[[:space:]]*[A-Z0-9_]+ = ' build_logs/buildozer.log | tail -n 120 || true
-
           if [ "$RC" -ne 0 ]; then
-            echo "Buildozer exited with code $RC"
+            grep -n -C 80 "Buildozer failed to execute the last command" build_logs/buildozer.log | head -n 120 > build_logs/error_context.log || true
+            tail -n 120 build_logs/buildozer.log > build_logs/tail_120.log || true
+            echo "=== ERROR CONTEXT ==="
+            cat build_logs/error_context.log || true
             exit "$RC"
           fi
 
@@ -170,19 +162,6 @@ jobs:
           name: debug-apk
           path: bin/*.apk
           if-no-files-found: error
-
-      - name: Save filtered error logs on failure
-        if: failure()
-        run: |
-          mkdir -p build_logs
-          if [ -f build_logs/buildozer.log ]; then
-            grep -v -E '^[[:space:]]*[A-Z0-9_]+ = ' build_logs/buildozer.log > build_logs/clean_tail.log || true
-            grep -iE 'error:|exception|failed|undefined reference|no such file|permission denied|out of memory|killed' build_logs/clean_tail.log | tail -n 80 > build_logs/error_only.log || true
-            echo "=== FILTERED ERRORS ==="
-            cat build_logs/error_only.log || true
-          else
-            echo "No buildozer.log generated." > build_logs/error_only.log
-          fi
 
       - name: Upload build logs on failure
         if: failure()
