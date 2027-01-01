@@ -17,6 +17,7 @@ jobs:
     env:
       ANDROID_SDK_ROOT: /home/runner/.buildozer/android/platform/android-sdk
       ANDROID_HOME: /home/runner/.buildozer/android/platform/android-sdk
+      GRADLE_OPTS: "-Dorg.gradle.daemon=false -Dorg.gradle.jvmargs=-Xmx3g"
 
     steps:
       - name: Checkout repository
@@ -39,16 +40,16 @@ jobs:
           path: |
             ~/.buildozer
             ~/.gradle
-          key: buildozer-v4-fixed-${{ runner.os }}-${{ hashFiles('buildozer.spec', 'requirements.txt') }}
+          key: buildozer-v5-clean-${{ runner.os }}-${{ hashFiles('buildozer.spec', 'requirements.txt') }}
           restore-keys: |
-            buildozer-v4-fixed-${{ runner.os }}-
+            buildozer-v5-clean-${{ runner.os }}-
 
       - name: Install system dependencies for Buildozer
         run: |
           set -e
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            git zip unzip curl \
+            git zip unzip curl file \
             autoconf libtool pkg-config zlib1g-dev \
             libncurses5-dev libncursesw5-dev libtinfo6 \
             cmake libffi-dev libssl-dev \
@@ -83,7 +84,6 @@ jobs:
             mkdir -p /tmp/ct_extract
             unzip -q /tmp/cmdline-tools.zip -d /tmp/ct_extract
 
-            # zip के अंदर cmdline-tools/bin या सीधे bin हो सकता है
             if [ -d "/tmp/ct_extract/cmdline-tools/bin" ]; then
               rm -rf "$LATEST_DIR"
               mv /tmp/ct_extract/cmdline-tools "$LATEST_DIR"
@@ -96,12 +96,11 @@ jobs:
           SDKMANAGER="$LATEST_DIR/bin/sdkmanager"
           chmod +x "$SDKMANAGER"
 
-          # Legacy path compatibility so buildozer never fails on tools/bin/sdkmanager
           cat <<EOF > "$SDK_ROOT/tools/bin/sdkmanager"
           #!/usr/bin/env bash
           exec "$SDKMANAGER" --sdk_root="$SDK_ROOT" "\$@"
           EOF
-          chmod +x "$SDK_ROOT/tools/bin/sdkmanager"
+          chmod +x "$SDKMANAGER" "$SDK_ROOT/tools/bin/sdkmanager"
 
           set +o pipefail
           yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses >/dev/null || true
@@ -111,13 +110,11 @@ jobs:
             "build-tools;34.0.0"
           set -o pipefail
 
-          echo "=== Verifying sdkmanager and aidl ==="
-          ls -la "$LATEST_DIR/bin/sdkmanager" "$SDK_ROOT/tools/bin/sdkmanager"
           AIDL_PATH=$(find "$SDK_ROOT/build-tools" -name "aidl" -type f | head -n 1 || true)
           echo "AIDL_PATH=${AIDL_PATH:-MISSING}"
           test -n "$AIDL_PATH"
 
-      - name: Configure buildozer.spec cleanly
+      - name: Normalize buildozer.spec
         run: |
           set -e
           if [ ! -f buildozer.spec ]; then
@@ -125,7 +122,6 @@ jobs:
             exit 1
           fi
 
-          # पुराने/अमान्य टोकन हटाएं या कमेंट करें
           sed -i 's/^android\.sdk\s*=/# android.sdk =/' buildozer.spec || true
           sed -i 's/38\.0\.0rc2/34.0.0/g' buildozer.spec || true
 
@@ -144,14 +140,28 @@ jobs:
           set_spec_key "android.ndk" "28c"
           set_spec_key "android.accept_sdk_license" "True"
           set_spec_key "android.sdk_path" "$ANDROID_SDK_ROOT"
+          set_spec_key "log_level" "2"
 
-          grep -E "^(android\.(api|minapi|ndk|accept_sdk_license|sdk_path))=" buildozer.spec || true
+          grep -E "^(android\.(api|minapi|ndk|accept_sdk_license|sdk_path)|log_level)=" buildozer.spec || true
 
       - name: Build Android APK
         run: |
           mkdir -p build_logs
+          unset ANDROID_NDK ANDROID_NDK_ROOT ANDROID_NDK_HOME ANDROID_NDK_LATEST_HOME
           export PATH="$HOME/.local/bin:$ANDROID_SDK_ROOT/cmdline-tools/latest/bin:$ANDROID_SDK_ROOT/tools/bin:$ANDROID_SDK_ROOT/platform-tools:$ANDROID_SDK_ROOT/build-tools/34.0.0:$PATH"
-          buildozer -v android debug 2>&1 | tee build_logs/buildozer.log
+
+          set +e
+          buildozer -v android debug > build_logs/buildozer.log 2>&1
+          RC=$?
+          set -e
+
+          # Environment dump लाइनों को हटाकर काम का लॉग प्रिंट करें
+          grep -v -E '^[[:space:]]*[A-Z0-9_]+ = ' build_logs/buildozer.log | tail -n 120 || true
+
+          if [ "$RC" -ne 0 ]; then
+            echo "Buildozer exited with code $RC"
+            exit "$RC"
+          fi
 
       - name: Upload APK artifact
         if: success()
@@ -161,16 +171,17 @@ jobs:
           path: bin/*.apk
           if-no-files-found: error
 
-      - name: Save tail log on failure
+      - name: Save filtered error logs on failure
         if: failure()
         run: |
           mkdir -p build_logs
           if [ -f build_logs/buildozer.log ]; then
-            tail -n 120 build_logs/buildozer.log > build_logs/error_tail.log
-            echo "=== LAST 40 LINES ==="
-            tail -n 40 build_logs/error_tail.log
+            grep -v -E '^[[:space:]]*[A-Z0-9_]+ = ' build_logs/buildozer.log > build_logs/clean_tail.log || true
+            grep -iE 'error:|exception|failed|undefined reference|no such file|permission denied|out of memory|killed' build_logs/clean_tail.log | tail -n 80 > build_logs/error_only.log || true
+            echo "=== FILTERED ERRORS ==="
+            cat build_logs/error_only.log || true
           else
-            echo "No buildozer.log generated." > build_logs/error_tail.log
+            echo "No buildozer.log generated." > build_logs/error_only.log
           fi
 
       - name: Upload build logs on failure
