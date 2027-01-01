@@ -39,9 +39,9 @@ jobs:
           path: |
             ~/.buildozer
             ~/.gradle
-          key: buildozer-v3-sdk34-ndk28c-${{ runner.os }}-${{ hashFiles('buildozer.spec', 'requirements.txt') }}
+          key: buildozer-v4-fixed-${{ runner.os }}-${{ hashFiles('buildozer.spec', 'requirements.txt') }}
           restore-keys: |
-            buildozer-v3-sdk34-ndk28c-${{ runner.os }}-
+            buildozer-v4-fixed-${{ runner.os }}-
 
       - name: Install system dependencies for Buildozer
         run: |
@@ -67,40 +67,57 @@ jobs:
           python -m pip install --upgrade pip wheel setuptools
           pip install --upgrade buildozer cython==0.29.36 virtualenv
 
-      - name: Install Android Command-line Tools, SDK & AIDL
+      - name: Install Android SDK & fix sdkmanager paths
         run: |
           set -e
-          mkdir -p "$ANDROID_SDK_ROOT/cmdline-tools"
+          SDK_ROOT="$ANDROID_SDK_ROOT"
+          CMDLINE_PARENT="$SDK_ROOT/cmdline-tools"
+          LATEST_DIR="$CMDLINE_PARENT/latest"
 
-          if [ ! -x "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" ]; then
+          mkdir -p "$LATEST_DIR" "$SDK_ROOT/tools/bin"
+
+          if [ ! -x "$LATEST_DIR/bin/sdkmanager" ]; then
             echo "Downloading Android command-line tools..."
             curl -fsSL "https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip" -o /tmp/cmdline-tools.zip
-            rm -rf /tmp/cmdline-extract
-            mkdir -p /tmp/cmdline-extract
-            unzip -q /tmp/cmdline-tools.zip -d /tmp/cmdline-extract
-            rm -rf "$ANDROID_SDK_ROOT/cmdline-tools/latest"
-            mv /tmp/cmdline-extract/cmdline-tools "$ANDROID_SDK_ROOT/cmdline-tools/latest"
+            rm -rf /tmp/ct_extract
+            mkdir -p /tmp/ct_extract
+            unzip -q /tmp/cmdline-tools.zip -d /tmp/ct_extract
+
+            # zip के अंदर cmdline-tools/bin या सीधे bin हो सकता है
+            if [ -d "/tmp/ct_extract/cmdline-tools/bin" ]; then
+              rm -rf "$LATEST_DIR"
+              mv /tmp/ct_extract/cmdline-tools "$LATEST_DIR"
+            else
+              cp -r /tmp/ct_extract/* "$LATEST_DIR/"
+            fi
             rm -f /tmp/cmdline-tools.zip
           fi
 
-          SDKMANAGER="$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          SDKMANAGER="$LATEST_DIR/bin/sdkmanager"
           chmod +x "$SDKMANAGER"
 
+          # Legacy path compatibility so buildozer never fails on tools/bin/sdkmanager
+          cat <<EOF > "$SDK_ROOT/tools/bin/sdkmanager"
+          #!/usr/bin/env bash
+          exec "$SDKMANAGER" --sdk_root="$SDK_ROOT" "\$@"
+          EOF
+          chmod +x "$SDK_ROOT/tools/bin/sdkmanager"
+
           set +o pipefail
-          yes | "$SDKMANAGER" --sdk_root="$ANDROID_SDK_ROOT" --licenses >/dev/null || true
-          yes | "$SDKMANAGER" --sdk_root="$ANDROID_SDK_ROOT" \
+          yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses >/dev/null || true
+          yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" \
             "platform-tools" \
             "platforms;android-34" \
             "build-tools;34.0.0"
           set -o pipefail
 
           echo "=== Verifying sdkmanager and aidl ==="
-          test -x "$SDKMANAGER"
-          AIDL_BIN=$(find "$ANDROID_SDK_ROOT/build-tools" -name "aidl" -type f | head -n 1)
-          echo "Found aidl: ${AIDL_BIN:-MISSING}"
-          test -n "$AIDL_BIN"
+          ls -la "$LATEST_DIR/bin/sdkmanager" "$SDK_ROOT/tools/bin/sdkmanager"
+          AIDL_PATH=$(find "$SDK_ROOT/build-tools" -name "aidl" -type f | head -n 1 || true)
+          echo "AIDL_PATH=${AIDL_PATH:-MISSING}"
+          test -n "$AIDL_PATH"
 
-      - name: Normalize buildozer.spec
+      - name: Configure buildozer.spec cleanly
         run: |
           set -e
           if [ ! -f buildozer.spec ]; then
@@ -108,33 +125,32 @@ jobs:
             exit 1
           fi
 
+          # पुराने/अमान्य टोकन हटाएं या कमेंट करें
           sed -i 's/^android\.sdk\s*=/# android.sdk =/' buildozer.spec || true
           sed -i 's/38\.0\.0rc2/34.0.0/g' buildozer.spec || true
 
-          if grep -q '^android\.api\s*=' buildozer.spec; then
-            sed -i 's/^android\.api\s*=.*/android.api = 34/' buildozer.spec
-          else
-            echo "android.api = 34" >> buildozer.spec
-          fi
+          set_spec_key() {
+            local key="$1"
+            local val="$2"
+            if grep -q "^${key}\s*=" buildozer.spec; then
+              sed -i "s|^${key}\s*=.*|${key} = ${val}|" buildozer.spec
+            else
+              echo "${key} = ${val}" >> buildozer.spec
+            fi
+          }
 
-          if grep -q '^android\.ndk\s*=' buildozer.spec; then
-            sed -i 's/^android\.ndk\s*=.*/android.ndk = 28c/' buildozer.spec
-          else
-            echo "android.ndk = 28c" >> buildozer.spec
-          fi
+          set_spec_key "android.api" "34"
+          set_spec_key "android.minapi" "21"
+          set_spec_key "android.ndk" "28c"
+          set_spec_key "android.accept_sdk_license" "True"
+          set_spec_key "android.sdk_path" "$ANDROID_SDK_ROOT"
 
-          if grep -q '^android\.accept_sdk_license\s*=' buildozer.spec; then
-            sed -i 's/^android\.accept_sdk_license\s*=.*/android.accept_sdk_license = True/' buildozer.spec
-          else
-            echo "android.accept_sdk_license = True" >> buildozer.spec
-          fi
-
-          grep -E "^#?\s*(title|package\.name|requirements|android\.api|android\.ndk|android\.accept_sdk_license)" buildozer.spec || true
+          grep -E "^(android\.(api|minapi|ndk|accept_sdk_license|sdk_path))=" buildozer.spec || true
 
       - name: Build Android APK
         run: |
           mkdir -p build_logs
-          export PATH="$HOME/.local/bin:$ANDROID_SDK_ROOT/cmdline-tools/latest/bin:$ANDROID_SDK_ROOT/platform-tools:$ANDROID_SDK_ROOT/build-tools/34.0.0:$PATH"
+          export PATH="$HOME/.local/bin:$ANDROID_SDK_ROOT/cmdline-tools/latest/bin:$ANDROID_SDK_ROOT/tools/bin:$ANDROID_SDK_ROOT/platform-tools:$ANDROID_SDK_ROOT/build-tools/34.0.0:$PATH"
           buildozer -v android debug 2>&1 | tee build_logs/buildozer.log
 
       - name: Upload APK artifact
