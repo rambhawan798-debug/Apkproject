@@ -40,9 +40,9 @@ jobs:
           path: |
             ~/.buildozer
             ~/.gradle
-          key: buildozer-v9-extractor-${{ runner.os }}-${{ hashFiles('buildozer.spec', 'requirements.txt') }}
+          key: buildozer-v10-clean-${{ runner.os }}-${{ hashFiles('buildozer.spec', 'requirements.txt') }}
           restore-keys: |
-            buildozer-v9-extractor-${{ runner.os }}-
+            buildozer-v10-clean-${{ runner.os }}-
 
       - name: Install system dependencies for Buildozer
         run: |
@@ -136,7 +136,7 @@ jobs:
           set_spec_key "android.sdk_path" "$ANDROID_SDK_ROOT"
           set_spec_key "log_level" "2"
 
-      - name: Build Android APK (with Self-Healing Root-Cause Extractor)
+      - name: Build Android APK
         run: |
           mkdir -p build_logs
           unset ANDROID_NDK ANDROID_NDK_ROOT ANDROID_NDK_HOME ANDROID_NDK_LATEST_HOME
@@ -148,7 +148,7 @@ jobs:
           set -e
 
           if [ "$RC" -ne 0 ]; then
-            python3 - <<'PY'
+            cat <<'EOF' > build_logs/extract_error.py
 import re
 from pathlib import Path
 
@@ -158,41 +158,33 @@ if not log_path.exists():
     raise SystemExit(0)
 
 lines = log_path.read_text(errors="replace").splitlines()
-env_key_re = re.compile(r"^\s*[A-Z][A-Z0-9_]{2,}\s*=\s*")
-filtered = []
-in_env_block = False
-
+env_re = re.compile(r"^\s*[A-Z][A-Z0-9_]{2,}\s*=\s*")
+clean = []
 for line in lines:
-    stripped = line.strip()
-    if stripped == "Environment" or stripped.endswith(" Environment"):
-        in_env_block = True
+    s = line.strip()
+    if s == "Environment" or env_re.match(line) or s.startswith("'"):
         continue
-    if in_env_block:
-        if env_key_re.match(line) or line.startswith("    ") or line.startswith("\t") or stripped.startswith("'"):
-            continue
-        in_env_block = False
-    if env_key_re.match(line):
-        continue
-    filtered.append(line)
+    clean.append(line)
 
-Path("build_logs/clean_buildozer.log").write_text("\n".join(filtered[-800:]) + "\n")
+Path("build_logs/clean_buildozer.log").write_text("\n".join(clean[-800:]) + "\n")
 
-keywords = re.compile(
+pat = re.compile(
     r"(traceback|exception|error:|fatal error|failed|command failed|no such file|cannot find|undefined reference|permission denied|out of memory|killed|gradle|ndk|sdkmanager|aidl|recipe)",
     re.IGNORECASE,
 )
-hits = [l for l in filtered if keywords.search(l)]
+hits = [l for l in clean if pat.search(l)]
 out = [
     "=== LAST 80 CLEAN LINES ===",
-    *filtered[-80:],
+    *clean[-80:],
     "",
     "=== KEY ERROR HITS (LAST 60) ===",
     *hits[-60:],
 ]
-text = "\n".join(out) + "\n"
-Path("build_logs/exact_root_cause.txt").write_text(text)
-print(text[-4000:])
-PY
+txt = "\n".join(out) + "\n"
+Path("build_logs/exact_root_cause.txt").write_text(txt)
+print(txt[-3500:])
+EOF
+            python3 build_logs/extract_error.py || true
             exit "$RC"
           fi
 
@@ -209,5 +201,7 @@ PY
         uses: actions/upload-artifact@v4
         with:
           name: buildozer-logs
-          path: build_logs/*.log build_logs/*.txt
+          path: |
+            build_logs/*.log
+            build_logs/*.txt
           if-no-files-found: ignore
