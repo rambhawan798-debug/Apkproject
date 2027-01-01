@@ -14,6 +14,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 120
 
+    env:
+      ANDROID_SDK_ROOT: /home/runner/.buildozer/android/platform/android-sdk
+      ANDROID_HOME: /home/runner/.buildozer/android/platform/android-sdk
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -23,28 +27,33 @@ jobs:
         with:
           python-version: "3.11"
 
-      - name: Cache Buildozer & Android SDK/NDK
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Cache Buildozer, SDK & Gradle
         uses: actions/cache@v4
         with:
           path: |
             ~/.buildozer
             ~/.gradle
-          key: buildozer-v2-${{ runner.os }}-${{ hashFiles('buildozer.spec', 'requirements.txt') }}
+          key: buildozer-v3-sdk34-ndk28c-${{ runner.os }}-${{ hashFiles('buildozer.spec', 'requirements.txt') }}
           restore-keys: |
-            buildozer-v2-${{ runner.os }}-
-            buildozer-${{ runner.os }}-
+            buildozer-v3-sdk34-ndk28c-${{ runner.os }}-
 
       - name: Install system dependencies for Buildozer
         run: |
           set -e
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            git zip unzip openjdk-17-jdk \
+            git zip unzip curl \
             autoconf libtool pkg-config zlib1g-dev \
             libncurses5-dev libncursesw5-dev libtinfo6 \
             cmake libffi-dev libssl-dev \
             python3-dev python3-pip python3-setuptools python3-wheel \
-            lld clang make expect
+            lld clang make
 
           if apt-cache show libtinfo5 >/dev/null 2>&1; then
             sudo apt-get install -y libtinfo5 || true
@@ -54,59 +63,79 @@ jobs:
 
       - name: Install Buildozer and Cython
         run: |
+          set -e
           python -m pip install --upgrade pip wheel setuptools
           pip install --upgrade buildozer cython==0.29.36 virtualenv
 
-      - name: Prepare buildozer.spec
+      - name: Install Android Command-line Tools, SDK & AIDL
         run: |
-          ls -la
+          set -e
+          mkdir -p "$ANDROID_SDK_ROOT/cmdline-tools"
+
+          if [ ! -x "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" ]; then
+            echo "Downloading Android command-line tools..."
+            curl -fsSL "https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip" -o /tmp/cmdline-tools.zip
+            rm -rf /tmp/cmdline-extract
+            mkdir -p /tmp/cmdline-extract
+            unzip -q /tmp/cmdline-tools.zip -d /tmp/cmdline-extract
+            rm -rf "$ANDROID_SDK_ROOT/cmdline-tools/latest"
+            mv /tmp/cmdline-extract/cmdline-tools "$ANDROID_SDK_ROOT/cmdline-tools/latest"
+            rm -f /tmp/cmdline-tools.zip
+          fi
+
+          SDKMANAGER="$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          chmod +x "$SDKMANAGER"
+
+          set +o pipefail
+          yes | "$SDKMANAGER" --sdk_root="$ANDROID_SDK_ROOT" --licenses >/dev/null || true
+          yes | "$SDKMANAGER" --sdk_root="$ANDROID_SDK_ROOT" \
+            "platform-tools" \
+            "platforms;android-34" \
+            "build-tools;34.0.0"
+          set -o pipefail
+
+          echo "=== Verifying sdkmanager and aidl ==="
+          test -x "$SDKMANAGER"
+          AIDL_BIN=$(find "$ANDROID_SDK_ROOT/build-tools" -name "aidl" -type f | head -n 1)
+          echo "Found aidl: ${AIDL_BIN:-MISSING}"
+          test -n "$AIDL_BIN"
+
+      - name: Normalize buildozer.spec
+        run: |
+          set -e
           if [ ! -f buildozer.spec ]; then
             echo "ERROR: buildozer.spec not found in repository root."
             exit 1
           fi
 
-          # Deprecated android.sdk token हटाएं/कमेंट करें
           sed -i 's/^android\.sdk\s*=/# android.sdk =/' buildozer.spec || true
-
-          # यदि build-tools वर्शन 38.0.0rc2 लिखा हो तो स्थिर 34.0.0 पर बदलें
           sed -i 's/38\.0\.0rc2/34.0.0/g' buildozer.spec || true
 
-          grep -E "^#?\s*(title|package\.name|source\.include_exts|requirements|android\.api|android\.build_tools|android\.ndk|android\.accept_sdk_license)" buildozer.spec || true
-
-      - name: Pre-install Android SDK & AIDL (build-tools)
-        run: |
-          set -e
-          export ANDROID_SDK_ROOT="$HOME/.buildozer/android/platform/android-sdk"
-          mkdir -p "$ANDROID_SDK_ROOT"
-
-          # पहले buildozer को cmdline-tools तैयार करने दें (यदि पहले से नहीं है)
-          export PATH="$HOME/.local/bin:$PATH"
-          buildozer android debug --dry-run 2>/dev/null || true
-
-          SDKMANAGER=$(find "$ANDROID_SDK_ROOT" -name "sdkmanager" -type f 2>/dev/null | head -n 1 || true)
-          if [ -n "$SDKMANAGER" ]; then
-            yes | "$SDKMANAGER" --sdk_root="$ANDROID_SDK_ROOT" --licenses >/dev/null 2>&1 || true
-            yes | "$SDKMANAGER" --sdk_root="$ANDROID_SDK_ROOT" \
-              "platform-tools" \
-              "platforms;android-34" \
-              "build-tools;34.0.0" \
-              "build-tools;33.0.2"
+          if grep -q '^android\.api\s*=' buildozer.spec; then
+            sed -i 's/^android\.api\s*=.*/android.api = 34/' buildozer.spec
           else
-            echo "sdkmanager not pre-downloaded yet; buildozer will fetch it."
+            echo "android.api = 34" >> buildozer.spec
           fi
 
-          echo "=== Checking aidl ==="
-          find "$ANDROID_SDK_ROOT" -name "aidl" -type f 2>/dev/null || true
+          if grep -q '^android\.ndk\s*=' buildozer.spec; then
+            sed -i 's/^android\.ndk\s*=.*/android.ndk = 28c/' buildozer.spec
+          else
+            echo "android.ndk = 28c" >> buildozer.spec
+          fi
+
+          if grep -q '^android\.accept_sdk_license\s*=' buildozer.spec; then
+            sed -i 's/^android\.accept_sdk_license\s*=.*/android.accept_sdk_license = True/' buildozer.spec
+          else
+            echo "android.accept_sdk_license = True" >> buildozer.spec
+          fi
+
+          grep -E "^#?\s*(title|package\.name|requirements|android\.api|android\.ndk|android\.accept_sdk_license)" buildozer.spec || true
 
       - name: Build Android APK
-        id: build_apk
         run: |
-          set -o pipefail
           mkdir -p build_logs
-          export PATH="$HOME/.local/bin:$PATH"
-          export ANDROID_SDK_ROOT="$HOME/.buildozer/android/platform/android-sdk"
-          export PATH="$ANDROID_SDK_ROOT/build-tools/34.0.0:$ANDROID_SDK_ROOT/platform-tools:$PATH"
-          yes | buildozer -v android debug 2>&1 | tee build_logs/buildozer.log
+          export PATH="$HOME/.local/bin:$ANDROID_SDK_ROOT/cmdline-tools/latest/bin:$ANDROID_SDK_ROOT/platform-tools:$ANDROID_SDK_ROOT/build-tools/34.0.0:$PATH"
+          buildozer -v android debug 2>&1 | tee build_logs/buildozer.log
 
       - name: Upload APK artifact
         if: success()
@@ -121,11 +150,11 @@ jobs:
         run: |
           mkdir -p build_logs
           if [ -f build_logs/buildozer.log ]; then
-            tail -n 200 build_logs/buildozer.log > build_logs/error_tail.log
+            tail -n 120 build_logs/buildozer.log > build_logs/error_tail.log
             echo "=== LAST 40 LINES ==="
             tail -n 40 build_logs/error_tail.log
           else
-            echo "No buildozer.log generated (failed before buildozer run)." > build_logs/error_tail.log
+            echo "No buildozer.log generated." > build_logs/error_tail.log
           fi
 
       - name: Upload build logs on failure
