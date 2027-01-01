@@ -40,9 +40,9 @@ jobs:
           path: |
             ~/.buildozer
             ~/.gradle
-          key: buildozer-v10-clean-${{ runner.os }}-${{ hashFiles('buildozer.spec', 'requirements.txt') }}
+          key: buildozer-parser-v1-${{ runner.os }}-${{ hashFiles('buildozer.spec', 'requirements.txt') }}
           restore-keys: |
-            buildozer-v10-clean-${{ runner.os }}-
+            buildozer-parser-v1-${{ runner.os }}-
 
       - name: Install system dependencies for Buildozer
         run: |
@@ -123,9 +123,9 @@ jobs:
             local key="$1"
             local val="$2"
             if grep -q "^${key}\s*=" buildozer.spec; then
-              sed -i "s|^${key}\s*=.*|${key} = ${val}|" buildozer.spec
+              sed -i "s|^${key}\s*=.*|${key} =${val}|" buildozer.spec
             else
-              echo "${key} = ${val}" >> buildozer.spec
+              echo "${key} =${val}" >> buildozer.spec
             fi
           }
 
@@ -148,60 +148,37 @@ jobs:
           set -e
 
           if [ "$RC" -ne 0 ]; then
-            cat <<'EOF' > build_logs/extract_error.py
+            cat <<'PYEOF' > build_logs/parse_log.py
 import re
 from pathlib import Path
 
-log_path = Path("build_logs/buildozer.log")
-if not log_path.exists():
-    Path("build_logs/exact_root_cause.txt").write_text("buildozer.log not found\n")
+src = Path("build_logs/buildozer.log")
+if not src.exists():
+    Path("build_logs/clear_root_cause.txt").write_text("buildozer.log missing\n")
     raise SystemExit(0)
 
-lines = log_path.read_text(errors="replace").splitlines()
-env_re = re.compile(r"^\s*[A-Z][A-Z0-9_]{2,}\s*=\s*")
-clean = []
-for line in lines:
+raw_lines = src.read_text(errors="replace").splitlines()
+
+# Env dump लाइनों को हटाएं (जैसे '# PATH = ...' या जारी रहने वाली quoted लाइनें)
+env_start = re.compile(r"^\s*#?\s*[A-Za-z][A-Za-z0-9_]{2,}\s*=\s*")
+clean_lines = []
+skip_cont = False
+
+for line in raw_lines:
     s = line.strip()
-    if s == "Environment" or env_re.match(line) or s.startswith("'"):
+    if env_start.match(line):
+        skip_cont = True
         continue
-    clean.append(line)
+    if skip_cont and (s.startswith("'") or s.startswith('"') or line.startswith("    ")):
+        continue
+    skip_cont = False
+    clean_lines.append(line)
 
-Path("build_logs/clean_buildozer.log").write_text("\n".join(clean[-800:]) + "\n")
+# जहाँ Buildozer फेल हुआ, उससे 50 लाइन ऊपर का संदर्भ निकालें
+fail_idx = None
+for i in range(len(clean_lines) - 1, -1, -1):
+    if "Buildozer failed to execute the last command" in clean_lines[i]:
+        fail_idx = i
+        break
 
-pat = re.compile(
-    r"(traceback|exception|error:|fatal error|failed|command failed|no such file|cannot find|undefined reference|permission denied|out of memory|killed|gradle|ndk|sdkmanager|aidl|recipe)",
-    re.IGNORECASE,
-)
-hits = [l for l in clean if pat.search(l)]
-out = [
-    "=== LAST 80 CLEAN LINES ===",
-    *clean[-80:],
-    "",
-    "=== KEY ERROR HITS (LAST 60) ===",
-    *hits[-60:],
-]
-txt = "\n".join(out) + "\n"
-Path("build_logs/exact_root_cause.txt").write_text(txt)
-print(txt[-3500:])
-EOF
-            python3 build_logs/extract_error.py || true
-            exit "$RC"
-          fi
-
-      - name: Upload APK artifact
-        if: success()
-        uses: actions/upload-artifact@v4
-        with:
-          name: debug-apk
-          path: bin/*.apk
-          if-no-files-found: error
-
-      - name: Upload build logs on failure
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: buildozer-logs
-          path: |
-            build_logs/*.log
-            build_logs/*.txt
-          if-no-files-found: ignore
+start_idx = max(0, (fail_idx - 50)
