@@ -1,4 +1,4 @@
-
+[app]
 title = Pramanit Satya AI
 package.name = pramanitsatyaai
 package.domain = org.rambhawan
@@ -17,6 +17,6 @@ android.archs = arm64-v8a
 android.accept_sdk_license = True
 p4a.branch = master
 icon.filename = %(source.dir)s/icon.png
-
+[buildozer]
 log_level = 2
 warn_on_root = 1
