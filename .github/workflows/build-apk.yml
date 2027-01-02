@@ -15,8 +15,6 @@ jobs:
     timeout-minutes: 120
 
     env:
-      ANDROID_SDK_ROOT: /home/runner/.buildozer/android/platform/android-sdk
-      ANDROID_HOME: /home/runner/.buildozer/android/platform/android-sdk
       GRADLE_OPTS: "-Dorg.gradle.daemon=false -Dorg.gradle.jvmargs=-Xmx3g"
 
     steps:
@@ -34,15 +32,23 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Cache Buildozer, SDK & Gradle
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK Packages
+        run: |
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager "platform-tools" "platforms;android-34" "build-tools;34.0.0"
+
+      - name: Cache Buildozer & Gradle
         uses: actions/cache@v4
         with:
           path: |
             ~/.buildozer
             ~/.gradle
-          key: buildozer-ndk25b-v3-${{ runner.os }}-${{ hashFiles('buildozer.spec') }}
+          key: buildozer-ndk25b-v4-${{ runner.os }}-${{ hashFiles('buildozer.spec') }}
           restore-keys: |
-            buildozer-ndk25b-v3-${{ runner.os }}-
+            buildozer-ndk25b-v4-${{ runner.os }}-
 
       - name: Install system dependencies for Buildozer
         run: |
@@ -62,38 +68,9 @@ jobs:
           python -m pip install --upgrade pip wheel setuptools
           pip install --upgrade buildozer cython==0.29.36 virtualenv
 
-      - name: Install Android SDK & fix sdkmanager paths
-        run: |
-          set -e
-          SDK_ROOT="$ANDROID_SDK_ROOT"
-          LATEST_DIR="$SDK_ROOT/cmdline-tools/latest"
-          mkdir -p "$LATEST_DIR" "$SDK_ROOT/tools/bin"
-          if [ ! -x "$LATEST_DIR/bin/sdkmanager" ]; then
-            curl -fsSL "https://google.com" -o /tmp/cmdline-tools.zip
-            rm -rf /tmp/ct_extract
-            mkdir -p /tmp/ct_extract
-            unzip -q /tmp/cmdline-tools.zip -d /tmp/ct_extract
-            if [ -d "/tmp/ct_extract/cmdline-tools/bin" ]; then
-              rm -rf "$LATEST_DIR"
-              mv /tmp/ct_extract/cmdline-tools "$LATEST_DIR"
-            else
-              cp -r /tmp/ct_extract/* "$LATEST_DIR/"
-            fi
-            rm -f /tmp/cmdline-tools.zip
-          fi
-          SDKMANAGER="$LATEST_DIR/bin/sdkmanager"
-          chmod +x "$SDKMANAGER"
-          printf '#!/usr/bin/env bash\nexec "%s" --sdk_root="%s" "$@"\n' "$SDKMANAGER" "$SDK_ROOT" > "$SDK_ROOT/tools/bin/sdkmanager"
-          chmod +x "$SDKMANAGER" "$SDK_ROOT/tools/bin/sdkmanager"
-          set +o pipefail
-          yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses >/dev/null || true
-          yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" "platform-tools" "platforms;android-34" "build-tools;34.0.0"
-          set -o pipefail
-
       - name: Build Android APK
         run: |
-          mkdir -p build_logs
-          export PATH="$HOME/.local/bin:$ANDROID_SDK_ROOT/cmdline-tools/latest/bin:$ANDROID_SDK_ROOT/tools/bin:$ANDROID_SDK_ROOT/platform-tools:$ANDROID_SDK_ROOT/build-tools/34.0.0:$PATH"
+          export ANDROID_SDK_ROOT="$ANDROID_HOME"
           buildozer -v android debug
 
       - name: Upload APK artifact
