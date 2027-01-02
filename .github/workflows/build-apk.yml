@@ -40,9 +40,9 @@ jobs:
           path: |
             ~/.buildozer
             ~/.gradle
-          key: buildozer-ndk25b-v1-${{ runner.os }}-${{ hashFiles('buildozer.spec', 'requirements.txt') }}
+          key: buildozer-ndk25b-v2-${{ runner.os }}-${{ hashFiles('buildozer.spec') }}
           restore-keys: |
-            buildozer-ndk25b-v1-${{ runner.os }}-
+            buildozer-ndk25b-v2-${{ runner.os }}-
 
       - name: Install system dependencies for Buildozer
         run: |
@@ -55,9 +55,6 @@ jobs:
             cmake libffi-dev libssl-dev \
             python3-dev python3-pip python3-setuptools python3-wheel \
             lld clang make
-          if apt-cache show libtinfo5 >/dev/null 2>&1; then
-            sudo apt-get install -y libtinfo5 || true
-          fi
 
       - name: Install Buildozer and Cython
         run: |
@@ -92,52 +89,12 @@ jobs:
           yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses >/dev/null || true
           yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" "platform-tools" "platforms;android-34" "build-tools;34.0.0"
           set -o pipefail
-          AIDL_PATH=$(find "$SDK_ROOT/build-tools" -name "aidl" -type f | head -n 1 || true)
-          echo "AIDL_PATH=${AIDL_PATH:-MISSING}"
-          test -n "$AIDL_PATH"
-
-      - name: Normalize buildozer.spec
-        run: |
-          set -e
-          test -f buildozer.spec
-          sed -i 's/^android\.sdk\s*=/# android.sdk =/' buildozer.spec || true
-          sed -i 's/38\.0\.0rc2/34.0.0/g' buildozer.spec || true
-          for pair in "android.api=34" "android.minapi=21" "android.ndk=25b" "android.accept_sdk_license=True" "android.sdk_path=$ANDROID_SDK_ROOT" "log_level=2"; do
-            k="${pair%%=*}"
-            v="${pair#*=}"
-            if grep -q "^${k}\s*=" buildozer.spec; then
-              sed -i "s|^${k}\s*=.*|${k} = ${v}|" buildozer.spec
-            else
-              echo "${k} = ${v}" >> buildozer.spec
-            fi
-          done
 
       - name: Build Android APK
         run: |
           mkdir -p build_logs
-          unset ANDROID_NDK ANDROID_NDK_ROOT ANDROID_NDK_HOME ANDROID_NDK_LATEST_HOME
           export PATH="$HOME/.local/bin:$ANDROID_SDK_ROOT/cmdline-tools/latest/bin:$ANDROID_SDK_ROOT/tools/bin:$ANDROID_SDK_ROOT/platform-tools:$ANDROID_SDK_ROOT/build-tools/34.0.0:$PATH"
-          set +e
-          buildozer -v android debug > build_logs/buildozer.log 2>&1
-          RC=$?
-          set -e
-          if [ "$RC" -ne 0 ]; then
-            python3 -c '
-import re
-from pathlib import Path
-p = Path("build_logs/buildozer.log")
-lines = p.read_text(errors="replace").splitlines() if p.exists() else []
-env_re = re.compile(r"^\s*#?\s*[A-Za-z][A-Za-z0-9_]{2,}\s*=\s*")
-clean = [l for l in lines if l.strip() != "Environment" and not env_re.match(l) and not l.lstrip().startswith("\x27")]
-Path("build_logs/clean_buildozer.log").write_text("\n".join(clean[-800:]) + "\n")
-pat = re.compile(r"(error:|fatal error|traceback|exception|failed|no such file|cannot find|undefined reference|permission denied|out of memory|killed|gradle|ndk|sdkmanager|aidl|recipe)", re.I)
-hits = [l for l in clean if pat.search(l)]
-out = "\n".join(["=== LAST 60 CLEAN LINES ===", *clean[-60:], "", "=== KEY ERRORS ===", *hits[-40:]]) + "\n"
-Path("build_logs/clear_root_cause.txt").write_text(out)
-print(out[-3000:])
-' || true
-            exit "$RC"
-          fi
+          buildozer -v android debug
 
       - name: Upload APK artifact
         if: success()
@@ -146,14 +103,3 @@ print(out[-3000:])
           name: debug-apk
           path: bin/*.apk
           if-no-files-found: error
-
-      - name: Upload build logs on failure
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: buildozer-logs
-          path: |
-            build_logs/*.log
-            build_logs/*.txt
-          if-no-files-found: ignore
-          
