@@ -40,9 +40,9 @@ jobs:
           path: |
             ~/.buildozer
             ~/.gradle
-          key: buildozer-ndk25b-v2-${{ runner.os }}-${{ hashFiles('buildozer.spec') }}
+          key: buildozer-ndk25b-v3-${{ runner.os }}-${{ hashFiles('buildozer.spec') }}
           restore-keys: |
-            buildozer-ndk25b-v2-${{ runner.os }}-
+            buildozer-ndk25b-v3-${{ runner.os }}-
 
       - name: Install system dependencies for Buildozer
         run: |
