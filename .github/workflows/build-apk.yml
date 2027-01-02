@@ -15,6 +15,8 @@ jobs:
     timeout-minutes: 120
 
     env:
+      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+      ANDROID_HOME: /usr/local/lib/android/sdk
       GRADLE_OPTS: "-Dorg.gradle.daemon=false -Dorg.gradle.jvmargs=-Xmx3g"
 
     steps:
@@ -32,13 +34,14 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Install Android SDK Packages
+      - name: Accept Android SDK Licenses & Install Build Tools
         run: |
-          yes | sdkmanager --licenses >/dev/null || true
-          sdkmanager "platform-tools" "platforms;android-34" "build-tools;34.0.0"
+          SDKMGR="/usr/local/lib/android/sdk/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SDKMGR" ]; then
+            SDKMGR=$(find /usr/local/lib/android/sdk/cmdline-tools -name sdkmanager | head -n 1)
+          fi
+          yes | "$SDKMGR" --licenses >/dev/null || true
+          "$SDKMGR" "platform-tools" "platforms;android-34" "build-tools;34.0.0"
 
       - name: Cache Buildozer & Gradle
         uses: actions/cache@v4
@@ -46,9 +49,9 @@ jobs:
           path: |
             ~/.buildozer
             ~/.gradle
-          key: buildozer-ndk25b-v4-${{ runner.os }}-${{ hashFiles('buildozer.spec') }}
+          key: buildozer-ndk25b-v5-${{ runner.os }}-${{ hashFiles('buildozer.spec') }}
           restore-keys: |
-            buildozer-ndk25b-v4-${{ runner.os }}-
+            buildozer-ndk25b-v5-${{ runner.os }}-
 
       - name: Install system dependencies for Buildozer
         run: |
@@ -70,7 +73,8 @@ jobs:
 
       - name: Build Android APK
         run: |
-          export ANDROID_SDK_ROOT="$ANDROID_HOME"
+          SDKMGR_DIR=$(dirname $(find /usr/local/lib/android/sdk/cmdline-tools -name sdkmanager | head -n 1))
+          export PATH="$HOME/.local/bin:$SDKMGR_DIR:$ANDROID_SDK_ROOT/platform-tools:$ANDROID_SDK_ROOT/build-tools/34.0.0:$PATH"
           buildozer -v android debug
 
       - name: Upload APK artifact
