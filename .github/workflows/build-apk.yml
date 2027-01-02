@@ -63,9 +63,11 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Accept Android SDK Licenses & Install Build Tools
+      - name: Accept Android SDK Licenses & Link sdkmanager
         run: |
           SDKMGR=$(find /usr/local/lib/android/sdk/cmdline-tools -name sdkmanager | head -n 1)
+          sudo mkdir -p /usr/local/lib/android/sdk/tools/bin
+          sudo ln -sf "$SDKMGR" /usr/local/lib/android/sdk/tools/bin/sdkmanager
           set +o pipefail
           yes | "$SDKMGR" --sdk_root="$ANDROID_SDK_ROOT" --licenses >/dev/null || true
           yes | "$SDKMGR" --sdk_root="$ANDROID_SDK_ROOT" "platform-tools" "platforms;android-34" "build-tools;34.0.0"
@@ -77,9 +79,9 @@ jobs:
           path: |
             ~/.buildozer
             ~/.gradle
-          key: buildozer-ndk25b-v8-${{ runner.os }}
+          key: buildozer-ndk25b-v9-${{ runner.os }}
           restore-keys: |
-            buildozer-ndk25b-v8-${{ runner.os }}-
+            buildozer-ndk25b-v9-${{ runner.os }}-
 
       - name: Install system dependencies for Buildozer
         run: |
@@ -102,7 +104,7 @@ jobs:
       - name: Build Android APK
         run: |
           SDKMGR_DIR=$(dirname $(find /usr/local/lib/android/sdk/cmdline-tools -name sdkmanager | head -n 1))
-          export PATH="$HOME/.local/bin:$SDKMGR_DIR:$ANDROID_SDK_ROOT/platform-tools:$ANDROID_SDK_ROOT/build-tools/34.0.0:$PATH"
+          export PATH="$HOME/.local/bin:$SDKMGR_DIR:$ANDROID_SDK_ROOT/tools/bin:$ANDROID_SDK_ROOT/platform-tools:$ANDROID_SDK_ROOT/build-tools/34.0.0:$PATH"
           buildozer -v android debug
 
       - name: Upload APK artifact
