@@ -40,9 +40,9 @@ jobs:
           path: |
             ~/.buildozer
             ~/.gradle
-          key: buildozer-parser-v2-${{ runner.os }}-${{ hashFiles('buildozer.spec', 'requirements.txt') }}
+          key: buildozer-ndk25b-v1-${{ runner.os }}-${{ hashFiles('buildozer.spec', 'requirements.txt') }}
           restore-keys: |
-            buildozer-parser-v2-${{ runner.os }}-
+            buildozer-ndk25b-v1-${{ runner.os }}-
 
       - name: Install system dependencies for Buildozer
         run: |
@@ -72,7 +72,7 @@ jobs:
           LATEST_DIR="$SDK_ROOT/cmdline-tools/latest"
           mkdir -p "$LATEST_DIR" "$SDK_ROOT/tools/bin"
           if [ ! -x "$LATEST_DIR/bin/sdkmanager" ]; then
-            curl -fsSL "https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip" -o /tmp/cmdline-tools.zip
+            curl -fsSL "https://google.com" -o /tmp/cmdline-tools.zip
             rm -rf /tmp/ct_extract
             mkdir -p /tmp/ct_extract
             unzip -q /tmp/cmdline-tools.zip -d /tmp/ct_extract
@@ -102,7 +102,7 @@ jobs:
           test -f buildozer.spec
           sed -i 's/^android\.sdk\s*=/# android.sdk =/' buildozer.spec || true
           sed -i 's/38\.0\.0rc2/34.0.0/g' buildozer.spec || true
-          for pair in "android.api=34" "android.minapi=21" "android.ndk=28c" "android.accept_sdk_license=True" "android.sdk_path=$ANDROID_SDK_ROOT" "log_level=2"; do
+          for pair in "android.api=34" "android.minapi=21" "android.ndk=25b" "android.accept_sdk_license=True" "android.sdk_path=$ANDROID_SDK_ROOT" "log_level=2"; do
             k="${pair%%=*}"
             v="${pair#*=}"
             if grep -q "^${k}\s*=" buildozer.spec; then
@@ -156,3 +156,4 @@ print(out[-3000:])
             build_logs/*.log
             build_logs/*.txt
           if-no-files-found: ignore
+          
