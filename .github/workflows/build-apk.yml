@@ -42,6 +42,8 @@ jobs:
           android.ndk = 25b
           android.ndk_api = 21
           android.archs = arm64-v8a
+          android.sdk_path = /usr/local/lib/android/sdk
+          android.skip_update = True
           android.accept_sdk_license = True
           p4a.branch = master
 
@@ -75,9 +77,9 @@ jobs:
           path: |
             ~/.buildozer
             ~/.gradle
-          key: buildozer-ndk25b-v7-${{ runner.os }}
+          key: buildozer-ndk25b-v8-${{ runner.os }}
           restore-keys: |
-            buildozer-ndk25b-v7-${{ runner.os }}-
+            buildozer-ndk25b-v8-${{ runner.os }}-
 
       - name: Install system dependencies for Buildozer
         run: |
