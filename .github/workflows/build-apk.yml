@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04
     timeout-minutes: 120
 
     env:
@@ -79,9 +79,9 @@ jobs:
           path: |
             ~/.buildozer
             ~/.gradle
-          key: buildozer-ndk25b-v10-${{ runner.os }}
+          key: buildozer-u22-ndk25b-v1-${{ runner.os }}
           restore-keys: |
-            buildozer-ndk25b-v10-${{ runner.os }}-
+            buildozer-u22-ndk25b-v1-${{ runner.os }}-
 
       - name: Install system dependencies for Buildozer
         run: |
@@ -104,6 +104,7 @@ jobs:
       - name: Build Android APK
         run: |
           SDKMGR_DIR=$(dirname $(find /usr/local/lib/android/sdk/cmdline-tools -name sdkmanager | head -n 1))
+          export ACLOCAL_PATH="/usr/share/aclocal"
           export PATH="$HOME/.local/bin:$SDKMGR_DIR:$ANDROID_SDK_ROOT/tools/bin:$ANDROID_SDK_ROOT/platform-tools:$ANDROID_SDK_ROOT/build-tools/34.0.0:$PATH"
           buildozer -v android debug
 
