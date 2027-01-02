@@ -16,7 +16,7 @@ android.ndk_api = 21
 android.archs = arm64-v8a
 android.accept_sdk_license = True
 p4a.branch = master
-icon.filename = %(source.dir)s/icon.jpg
+icon.filename = %(source.dir)s/icon.png
 
 log_level = 2
 warn_on_root = 1
